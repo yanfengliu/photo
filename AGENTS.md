@@ -58,7 +58,7 @@ The designated coordinator reads `../fleet/docs/skills/coordinator.md` before pl
 
 ## Session start
 
-Read `docs/devlog/summary.md` and `docs/architecture/ARCHITECTURE.md` before starting work. Of the summary, read the newest ten entries, which are at its top; of ARCHITECTURE.md, read its section map, then only the sections the work needs.
+Read `docs/architecture/ARCHITECTURE.md` before starting work (read its section map, then only the sections the work needs) and check recent history with `git log --first-parent`.
 
 ## Agent harness (drive the app like a user)
 
@@ -74,8 +74,7 @@ Launch `./target/release/photo --harness` and drive it with `./target/release/ha
 
 ## Conventions
 
-- Devlog: `docs/devlog/summary.md` (one line per task; compact past 50 lines — no cheating with mega-lines) + `docs/devlog/detailed/START_DATE_END_DATE.md` (per-task entry: timestamp, action, reviewer findings by provider/theme, result, reasoning, notes; archive via `git mv` when the active file passes 500 lines, starting a new file dated today).
 - Changelog `docs/changelog.md` + `Cargo.toml` version: user-visible changes only (external audience; migration focus). Bump `c` per non-breaking change, `b` (reset `c`) per breaking change, `a` only when the user says so; one bump per coherent shipped change.
-- Architecture: structural changes update `docs/architecture/ARCHITECTURE.md` and append a row to `docs/architecture/drift-log.md`; non-obvious tradeoffs append to `docs/architecture/decisions.md` (append-only — supersede, never delete). Non-structural fixes touch none of these.
+- Architecture: structural changes update `docs/architecture/ARCHITECTURE.md` and `docs/architecture/drift-log.md`; cross-cutting architectural choices and tried dead ends live in `docs/architecture/decisions.md` (edited or deleted in place when superseded, never append-only). Non-structural fixes touch none of these.
 - Lessons: `docs/learning/lessons.md` per the fleet evidence-anchor rule; code lessons need a real test id; photo-processing lessons record the affected sample image or batch and the before-after pixel diff or quality metric.
-- Canonical doc surfaces are README, the architecture set, devlogs, changelog, and `docs/guides/agent-harness.md`. There is deliberately no `docs/api-reference.md` — the Rust types are the API reference. README changes when user-visible features change.
+- Canonical doc surfaces are README, the architecture set, changelog, and `docs/guides/agent-harness.md`. There is deliberately no `docs/api-reference.md` — the Rust types are the API reference. README changes when user-visible features change.
