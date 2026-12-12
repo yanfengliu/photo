@@ -68,14 +68,15 @@ fn sidecar_destinations_through_folder_aliases_are_checked_before_any_transfer()
     photo_testkit::write_dng(&folder, "frame.arw", 96, 64);
     let other = photo_testkit::write_dng(&nested, "frame.dng", 120, 90);
     let unrelated = photo_testkit::write_jpeg(&folder, "different.jpg", 90, 90);
-    let mut aliases = Vec::new();
-    #[cfg(unix)]
-    {
-        let link = temp.path().join("alias");
-        std::os::unix::fs::symlink(&folder, &link).unwrap();
-        aliases.push(link);
-    }
-    aliases.push(nested.join(".."));
+    let aliases = [
+        nested.join(".."),
+        #[cfg(unix)]
+        {
+            let link = temp.path().join("alias");
+            std::os::unix::fs::symlink(&folder, &link).unwrap();
+            link
+        },
+    ];
     for alias in aliases {
         let paths = [
             first.clone(),
