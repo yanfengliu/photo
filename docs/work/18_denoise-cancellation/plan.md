@@ -1,6 +1,6 @@
 # Stop obsolete noise reduction when an edit changes
 
-Status: active
+Status: complete
 Owner: Codex
 Created: 2026-12-12
 Updated: 2026-12-12
@@ -29,4 +29,6 @@ Codex owns the implementation and verification from `292d67a7f37cedb74cf989714a7
 
 ## Outcome
 
-In progress.
+Global and masked noise reduction now stop between rows as well as between bands. In a repeated two-worker exercise with a 3600 × 2400 synthetic camera image, the median wait after cancelling global denoise fell from 14.19 ms to 0.03 ms and masked denoise from 11.62 ms to 0.04 ms. Scheduling, full-plane allocations and in-flight work still matter. These are observations on one Mac, not a time limit for the app.
+
+Finished renders matched the previous version, including two full-size concert photographs taken with a 35–150 mm zoom, an A7R V XMP round trip and a separate comparison at 16 bits. See [review and measurements](reviews/0_implementation.md).
