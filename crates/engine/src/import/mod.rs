@@ -110,6 +110,8 @@ pub struct ImportSummary {
 /// Every import and the latest scan.
 #[derive(Default)]
 pub(crate) struct Imports {
+    /// The last original whose camera record was verified on explicit Open.
+    verified: Option<reopen::Verified>,
     runs: Vec<Run>,
     summaries: HashMap<TaskId, ImportSummary>,
     finished: Vec<TaskId>,

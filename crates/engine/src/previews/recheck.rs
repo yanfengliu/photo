@@ -152,9 +152,10 @@ impl Engine {
         }
     }
 
-    /// A changed or restored file was explicitly reopened. Don't let its
-    /// old preview or a cached failure hide the new image while it loads.
-    pub(crate) fn discard_source_previews(&mut self, photo: PhotoId) {
+    /// A successful Open makes any earlier missing report obsolete.
+    /// Keep a ready preview only for the given file. Without a verified
+    /// stamp (retrying a failed decode), discard all its previews.
+    pub(crate) fn reconcile_source_previews(&mut self, photo: PhotoId, stamp: Option<Stamp>) {
         // A late result (even one already waiting for poll) can carry
         // the same edit version as the replacement. Forget its report
         // as well as its pixels.
@@ -163,7 +164,14 @@ impl Engine {
             if let Some((_, request)) = self.previews.in_flight.remove(&(photo, size)) {
                 request.cancel();
             }
-            self.discard_preview(photo, size);
+            if self
+                .previews
+                .stamps
+                .get(&(photo, size))
+                .is_none_or(|watch| Some(watch.stamp) != stamp)
+            {
+                self.discard_preview(photo, size);
+            }
             self.previews.failed.remove(&(photo, size));
         }
         self.invalidate_detail(photo);

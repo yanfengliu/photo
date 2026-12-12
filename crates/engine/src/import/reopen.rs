@@ -13,45 +13,49 @@ use crate::jobs::Lane;
 use crate::stamp::Stamp;
 use crate::tasks::{TaskId, TaskKind, TaskState};
 
+pub(super) struct Verified {
+    check: Check,
+    metadata: PhotoMetadata,
+}
+
+#[derive(PartialEq, Eq)]
 struct Check {
     photo: PhotoId,
     path: PathBuf,
     stamp: Stamp,
-    replaced: bool,
 }
 
 impl Engine {
     /// Check the camera details before explicitly reopening an existing
-    /// original. A running check can be cancelled. If the very same file
-    /// is still open in Develop there is nothing to do.
+    /// original. A running check can be cancelled. An already verified
+    /// header is reused only for the same file and full stamp.
     pub fn check_open_file(&mut self, photo: PhotoId) -> Result<Option<TaskId>, EngineError> {
         if self.is_read_only() {
             return Ok(None);
         }
         let record = self.catalog.photo(photo)?;
+        if record.master_id.is_some() {
+            return Err(EngineError::NotEditable("Open the original file.".into()));
+        }
         let path = record.path;
         let Ok(stamp) = Stamp::read(&path) else {
             return Ok(None);
         };
-        let loaded = self
-            .develop()
-            .filter(|s| s.photo == photo)
-            .and_then(|s| s.source_stamp);
-        let replaced = record.missing
-            || record.file_size != stamp.bytes
-            || record.file_mtime != stamp.modified_secs
-            || loaded.is_some_and(|old| old != stamp);
-        if !replaced && loaded == Some(stamp) {
+        // A decode can have newer pixels than the catalog, which
+        // records only whole seconds. Only a header read verifies EXIF.
+        let check = Check { photo, path, stamp };
+        if self
+            .imports
+            .verified
+            .as_ref()
+            .is_some_and(|verified| verified.check == check && verified.metadata == record.metadata)
+            && !record.missing
+            && record.file_size == stamp.bytes
+            && record.file_mtime == stamp.modified_secs
+        {
+            self.reconcile_returned_file(photo, stamp)?;
             return Ok(None);
         }
-        // The catalog stores whole seconds. Without a live stamp even a
-        // replacement of the same size and second can have different EXIF.
-        let check = Check {
-            photo,
-            path,
-            stamp,
-            replaced,
-        };
         let (task, cancel) = self
             .tasks
             .start(TaskKind::ReadMetadata, "Reading camera details", 1);
@@ -87,7 +91,7 @@ impl Engine {
             TaskState::Failed("The file changed while opening. Open it again.".into())
         } else {
             match result {
-                Ok(metadata) => match self.record_open_file(check, &metadata) {
+                Ok(metadata) => match self.record_open_file(check, metadata) {
                     Ok(()) => TaskState::Finished,
                     Err(error) => TaskState::Failed(error.to_string()),
                 },
@@ -113,26 +117,50 @@ impl Engine {
     fn record_open_file(
         &mut self,
         check: Check,
-        metadata: &PhotoMetadata,
+        metadata: PhotoMetadata,
     ) -> Result<(), EngineError> {
-        if !check.replaced && self.catalog.photo(check.photo)?.metadata == *metadata {
-            return Ok(());
+        // Read this again: even a missing flag can change in the time a
+        // worker takes. Recheck ownership on no-op paths too.
+        let record = self.catalog.photo(check.photo)?;
+        let moved =
+            || EngineError::NotEditable("The photo moved while opening. Open it again.".into());
+        if record.path != check.path || record.master_id.is_some() {
+            return Err(moved());
         }
-        let changed = self.catalog.refresh_file_details(
-            check.photo,
-            &check.path,
-            check.stamp.bytes,
-            check.stamp.modified_secs,
-            metadata,
-        )?;
-        if changed.is_empty() {
-            return Err(EngineError::NotEditable(
-                "The photo moved while opening. Open it again.".into(),
-            ));
+        if record.missing
+            || record.file_size != check.stamp.bytes
+            || record.file_mtime != check.stamp.modified_secs
+            || record.metadata != metadata
+        {
+            let changed = self.catalog.refresh_file_details(
+                check.photo,
+                &check.path,
+                check.stamp.bytes,
+                check.stamp.modified_secs,
+                &metadata,
+            )?;
+            if changed.is_empty() {
+                return Err(moved());
+            }
+            for photo in changed {
+                self.reconcile_source_previews(photo, Some(check.stamp));
+            }
+            self.refresh(&Refresh::file_details())?;
+        } else {
+            self.reconcile_returned_file(check.photo, check.stamp)?;
         }
-        for photo in changed {
-            self.discard_source_previews(photo);
+        self.imports.verified = Some(Verified { check, metadata });
+        Ok(())
+    }
+
+    fn reconcile_returned_file(
+        &mut self,
+        master: PhotoId,
+        stamp: Stamp,
+    ) -> Result<(), EngineError> {
+        for photo in self.catalog.file_photo_ids(master)? {
+            self.reconcile_source_previews(photo, Some(stamp));
         }
-        self.refresh(&Refresh::list())
+        Ok(())
     }
 }

@@ -77,6 +77,14 @@ impl Refresh {
         }
     }
 
+    /// Headers affect both the current list and smart collection counts.
+    pub(crate) fn file_details() -> Self {
+        Self {
+            collections: true,
+            ..Self::list()
+        }
+    }
+
     /// Only the photo list.
     pub(crate) fn list() -> Self {
         Self {

@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use photo_core::meta::{PhotoId, PhotoMetadata};
-use rusqlite::named_params;
+use rusqlite::{Connection, named_params};
 
 use super::{master_at_path, sync_copies};
 use crate::catalog::Catalog;
@@ -12,7 +12,21 @@ use crate::codec::to_i64;
 use crate::error::Result;
 use crate::paths;
 
+fn family(conn: &Connection, master: PhotoId) -> Result<Vec<PhotoId>> {
+    let mut statement =
+        conn.prepare_cached("SELECT id FROM photos WHERE id = ?1 OR master_id = ?1")?;
+    Ok(statement
+        .query_map([master.0], |row| row.get(0).map(PhotoId))?
+        .collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
 impl Catalog {
+    /// The master and all its virtual copies, including any not in the
+    /// current view. All of them share the same file and missing state.
+    pub fn file_photo_ids(&self, master: PhotoId) -> Result<Vec<PhotoId>> {
+        family(&self.conn, master)
+    }
+
     /// Record the file now at `path` for its master and every virtual copy.
     /// Return the affected IDs, or none if `master` no longer owns that
     /// path. A source change is independent of the edits on each photo.
@@ -81,12 +95,7 @@ impl Catalog {
                 },
             )?;
             sync_copies(tx, master.0)?;
-            let mut statement =
-                tx.prepare_cached("SELECT id FROM photos WHERE id = ?1 OR master_id = ?1")?;
-            let changed = statement
-                .query_map([master.0], |row| row.get(0).map(PhotoId))?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            Ok(changed)
+            family(tx, master)
         })
     }
 }

@@ -117,7 +117,7 @@ impl Engine {
             return;
         }
         self.cancel_load_and_renders();
-        self.discard_source_previews(photo);
+        self.reconcile_source_previews(photo, None);
         self.develop_generation += 1;
         self.develop_loading = Some(CancelToken::default());
         let Some(session) = self.develop.as_mut() else {
