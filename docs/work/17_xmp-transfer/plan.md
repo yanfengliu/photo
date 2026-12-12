@@ -1,6 +1,6 @@
 # Carry a developed RAW between catalogs using its XMP sidecar
 
-Status: active
+Status: complete
 Owner: Codex
 Created: 2026-12-12
 Updated: 2026-12-12
@@ -30,4 +30,6 @@ Show the current original or the selected originals in Grid. Skip virtual copies
 
 ## Outcome
 
-In progress.
+Photo 0.3.6 adds confirmed XMP transfer in `fb2568a2fe7d30980ffd66928986ffe7487408f4`. The [independent review](reviews/0_implementation.md) found two file handling risks and a reporting gap. The [recheck](reviews/1_implementation.md) verified the corrections in `513b57b948b2c0497550d637aa339425c0238bff`. The desktop rerun led to a small display fix in `0840325097e7db31f97922fa1cfb09f32f5f21d6` to distinguish destinations in long folders and keep detailed errors in the report.
+
+All four workspace checks passed at the last code revision, with 1,954 tests passing and ten optional checks skipped. The Sony RAW saved and rendered identically in a fresh catalog. Manual values imported from the simulated Camera Raw sidecar exposed a separate white balance issue on reduced-size Sony files. This change carries settings between catalogs. It cannot reproduce another processor's rendering, move a Lightroom database or restore overwritten sidecars.
