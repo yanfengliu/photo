@@ -67,13 +67,7 @@ fn apply(cx: &mut Cx<'_>, next: DevelopSettings, guided: bool) {
 
 /// Copy the suggested amount once. The manual slider still owns the value.
 pub(crate) fn camera_button(ui: &mut Ui, cx: &mut Cx<'_>, editing: &Editing, guided: bool) {
-    if editing.kind != photo_core::meta::FileKind::Raw {
-        return;
-    }
-    let estimate = cx
-        .engine
-        .develop()
-        .and_then(|session| session.camera_distortion());
+    let estimate = editing.camera_distortion;
     let label = match estimate {
         Some(value) => format!("Camera estimate {value:+.0}"),
         None => "Camera estimate".to_owned(),

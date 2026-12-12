@@ -2,7 +2,10 @@
 //! reduction), Lens Corrections, Transform, Effects (post-crop vignette and
 //! grain) and Calibration.
 
-use egui::{Button, Ui};
+#[cfg(test)]
+mod estimate_tests;
+
+use egui::{Align, Button, Layout, RichText, Ui};
 use photo_core::develop::Adj;
 
 use super::super::actions::DevelopAction;
@@ -11,6 +14,7 @@ use super::super::tools::{self, Tool, ToolKey};
 use super::{Editing, WIDE_LABEL, caption, heading, slider, sliders, sliders_in};
 use crate::app::Cx;
 use crate::app::actions::Action;
+use crate::theme::{palette, space};
 
 /// The Detail panel.
 pub(super) fn detail(ui: &mut Ui, cx: &mut Cx<'_>, editing: &Editing) {
@@ -82,16 +86,25 @@ pub(super) fn detail(ui: &mut Ui, cx: &mut Cx<'_>, editing: &Editing) {
 /// The Lens Corrections panel.
 pub(super) fn lens(ui: &mut Ui, cx: &mut Cx<'_>, editing: &Editing) {
     if cx.ui.develop.tools.open != Some(Tool::Lens) {
-        caption(ui, "Distortion", |ui| {
-            if ui
-                .add_enabled(editing.decoded, Button::new("Guide…").small())
-                .accessible_name("Guide distortion")
-                .on_hover_text("Mark three points along a straight edge on the photo")
-                .clicked()
-            {
-                tools::press(cx, ToolKey::Lens);
+        // On a RAW the estimate takes the caption's place. The slider
+        // below already names the adjustment, even on a narrow panel.
+        ui.add_space(space::SM);
+        ui.horizontal(|ui| {
+            if editing.kind == photo_core::meta::FileKind::Raw {
+                tools::lens::camera_button(ui, cx, editing, false);
+            } else {
+                ui.label(RichText::new("Distortion").color(palette::TEXT_DIM).small());
             }
-            tools::lens::camera_button(ui, cx, editing, false);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui
+                    .add_enabled(editing.decoded, Button::new("Guide…").small())
+                    .accessible_name("Guide distortion")
+                    .on_hover_text("Mark three points along a straight edge on the photo")
+                    .clicked()
+                {
+                    tools::press(cx, ToolKey::Lens);
+                }
+            });
         });
         slider(ui, cx, editing, Adj::LensDistortion, Some("Lens"));
         tools::lens::trim_row(ui, cx, editing, false);

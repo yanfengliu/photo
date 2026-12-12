@@ -45,6 +45,8 @@ pub(crate) struct Editing {
     pub(crate) read_only: Option<String>,
     /// Whether the file is decoded (the automatic tools need it).
     pub(crate) decoded: bool,
+    /// Manual Distortion suggestion computed when the RAW was decoded.
+    pub(crate) camera_distortion: Option<f32>,
 }
 
 impl Editing {
@@ -65,6 +67,7 @@ impl Editing {
             as_shot,
             read_only: session.read_only_reason().map(str::to_owned),
             decoded: session.output_size().is_some(),
+            camera_distortion: session.camera_distortion(),
         }
     }
 
