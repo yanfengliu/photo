@@ -196,33 +196,37 @@ fn filename(path: &Path) -> String {
         .into_owned()
 }
 
+// Put the filename first so a shared long folder cannot hide the only
+// difference between the destinations. The full path stays on hover.
+fn destination(ui: &mut Ui, path: &Path) {
+    ui.add(egui::Label::new(RichText::new(filename(path)).strong()).truncate())
+        .on_hover_text(path.display().to_string());
+    if let Some(folder) = path.parent() {
+        ui.add(
+            egui::Label::new(RichText::new(folder.display().to_string()).color(palette::TEXT_DIM))
+                .truncate(),
+        )
+        .on_hover_text(folder.display().to_string());
+    }
+}
+
 fn confirm(ui: &mut Ui, plan: &SidecarPlan, direction: &mut SidecarDirection) {
     let count = plan.files().len();
     if count == 1 {
         let path = plan.files().next().expect("one file");
-        ui.strong(filename(path));
-        if let Some(folder) = path.parent() {
-            ui.add(
-                egui::Label::new(
-                    RichText::new(folder.display().to_string()).color(palette::TEXT_DIM),
-                )
-                .truncate(),
-            )
-            .on_hover_text(folder.display().to_string());
-        }
+        destination(ui, path);
     } else {
         ui.strong(format!("{count} originals"));
     }
     if count > 1 {
         ui.collapsing("Review XMP paths", |ui| {
-            let height = ui.text_style_height(&egui::TextStyle::Body);
+            let height =
+                2.0 * ui.text_style_height(&egui::TextStyle::Body) + ui.spacing().item_spacing.y;
             ScrollArea::vertical()
                 .max_height(115.0)
                 .show_rows(ui, height, count, |ui, rows| {
                     for path in plan.files().skip(rows.start).take(rows.len()) {
-                        let name = path.display().to_string();
-                        ui.add(egui::Label::new(&name).truncate())
-                            .on_hover_text(&name);
+                        destination(ui, path);
                     }
                 });
         });

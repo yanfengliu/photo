@@ -336,13 +336,12 @@ impl Engine {
             ));
             state = TaskState::Failed(error.to_string());
         }
-        if let Some(first) = run.issues.first() {
-            self.toasts.error(format!(
-                "{} files had problems, among them {}: {}",
-                run.issues.len(),
-                first.path.display(),
-                first.message
-            ));
+        // Keep the summary short. The per-file paths and explanations
+        // are available in metadata_issues and the desktop's XMP report.
+        if !run.issues.is_empty() {
+            let count = run.issues.len();
+            let files = if count == 1 { "file" } else { "files" };
+            self.toasts.error(format!("Check {count} XMP {files}."));
         } else if state == TaskState::Finished {
             if kind == Some(TaskKind::SaveMetadata) {
                 self.toasts.info("Saved Metadata to Files");

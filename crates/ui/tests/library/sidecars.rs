@@ -110,6 +110,10 @@ fn grid_writes_each_original_once_and_develop_only_writes_the_active_original() 
     app.click(Role::Button, "XMP…")?;
     assert!(shows(&app, "2 originals"));
     assert!(shows(&app, "1 virtual copy stays in the catalog."));
+    app.click(Role::DisclosureTriangle, "Review XMP paths")?;
+    settle(&mut app)?;
+    assert!(shows(&app, "pair.xmp"));
+    assert!(shows(&app, "pair.jpg.xmp"));
     app.click(Role::Button, "Save XMP")?;
     settle(&mut app)?;
     let task = app.app().engine().tasks().last().unwrap();
@@ -180,6 +184,10 @@ fn a_read_reports_both_missing_and_broken_sidecars_in_one_selection() -> TestRes
     assert_eq!(app.app().engine().photo(first)?.rating, Rating::new(4));
     assert_eq!(app.app().engine().photo(last)?.rating, Rating::new(2));
     assert!(shows(&app, "broken.xmp"));
+    // The dialog already contains the per-file errors. A duplicate with
+    // unbounded paths in a narrow toast can cover the entire workspace.
+    assert!(app.app().toasts().any(|text| text == "Check 1 XMP file."));
+    assert!(!app.app().toasts().any(|text| text.contains("broken.xmp")));
     assert!(shows(
         &app,
         "1 original had no XMP sidecar and stayed unchanged."
