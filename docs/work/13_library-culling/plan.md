@@ -1,6 +1,6 @@
 # Check focus and cull a shoot in the Library
 
-Status: active
+Status: complete
 Owner: Codex
 Created: 2026-12-11
 Updated: 2026-12-11
@@ -30,4 +30,8 @@ Use the same physical pixel mapping and develop pipeline as Develop. Keep the pr
 
 ## Outcome
 
-The first sandbox run compared 804,384 visible interior pixels each on a PNG and a panned DNG. Both matched a full-size render exactly. A separate regression test reproduced the stale Fit view on external replacement, then passed after the cache fix. Full workspace verification and review are in progress.
+Photo 0.3.3 adds a native-resolution focus check with Navigator positioning and an optional Auto Advance switch. See [the culling guide](../../../README.md#culling-a-shoot). No catalog or edit format changed.
+
+The initial Metal harness run compared 804,384 visible interior pixels each on a PNG and a panned DNG. Both matched a full-size render exactly. Each flag, star rating and label landed on the intended frame, and the six fixture files kept their original hashes. The final workspace checks passed on macOS with 1,879 tests and nine optional timings skipped.
+
+[Round 0](reviews/0_implementation.md) found two problems when an original is replaced. [Round 1](reviews/1_implementation.md) checked the repairs. A subsequent offline recovery test led to keeping a fresh tile when the conflicting preview predates its request. Both delivery orders, restored files and Fit and Fill proportions now have regression tests.

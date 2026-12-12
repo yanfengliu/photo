@@ -1,6 +1,6 @@
 # Architecture
 
-> Last verified: 2026-11-25 (v0.3.2)
+> Last verified: 2026-12-11 (v0.3.3)
 
 ## Section map
 
