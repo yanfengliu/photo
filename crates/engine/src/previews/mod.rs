@@ -368,6 +368,9 @@ impl Engine {
         }
         let bytes = preview.bytes();
         self.previews.memory(size).insert(photo, preview, bytes);
+        // The embedded JPEG is temporary. It must not inherit a previous
+        // render's verified stamp if this request is retired on Open.
+        self.remember_stamp(photo, size, None);
         true
     }
 

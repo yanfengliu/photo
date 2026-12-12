@@ -265,3 +265,46 @@ fn restoring_the_same_file_retires_missing_reports_before_during_and_after_the_c
         }
     }
 }
+
+#[test]
+fn reopening_an_unchanged_raw_during_the_embedded_preview_finishes_the_edited_render() {
+    use crate::{PreviewOrigin, PreviewState};
+    use photo_core::develop::Adj;
+
+    let dir = tempfile::tempdir().unwrap();
+    let raw = photo_testkit::write_dng(dir.path(), "interim.dng", 384, 256);
+    let (_catalog, mut engine, ids) = engine_with(&[raw], 1);
+    let photo = ids[0];
+    engine.check_open_file(photo).unwrap().unwrap();
+    assert!(engine.wait_idle(PATIENCE));
+    // Establish the old preview's file stamp before the new edit.
+    engine.standard_preview(photo);
+    assert!(engine.wait_idle(PATIENCE));
+    let first = engine.standard_preview(photo);
+    let first = first.ready().unwrap();
+    assert_eq!(first.origin(), PreviewOrigin::Rendered);
+    assert!(first.histogram().is_some());
+    engine
+        .quick_adjust(Target::Photos(ids), Adj::Exposure, 1.0)
+        .unwrap();
+    assert!(matches!(
+        engine.standard_preview(photo),
+        PreviewState::Pending
+    ));
+    engine.handle(next_event(&engine));
+    let interim = engine.standard_preview(photo);
+    let interim = interim.ready().unwrap();
+    assert_eq!(interim.origin(), PreviewOrigin::EmbeddedPreview);
+    assert!(interim.histogram().is_none());
+    assert_ne!(interim.version(), first.version());
+
+    assert_eq!(engine.check_open_file(photo).unwrap(), None);
+    engine.standard_preview(photo);
+    assert!(engine.wait_idle(PATIENCE));
+    let rendered = engine.standard_preview(photo);
+    let rendered = rendered.ready().unwrap();
+    assert_eq!(rendered.version(), interim.version());
+    assert_eq!(rendered.origin(), PreviewOrigin::Rendered);
+    assert!(rendered.histogram().is_some());
+    assert!(rendered.image().pixels != first.image().pixels);
+}
