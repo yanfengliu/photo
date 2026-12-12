@@ -1,6 +1,6 @@
 # Keep white balance consistent across Sony RAW sizes
 
-Status: active
+Status: complete
 Owner: Codex
 Created: 2026-12-12
 Updated: 2026-12-12
@@ -29,4 +29,4 @@ Codex owns decoding, colour handling and verification from `6553cee66955d38cc791
 
 ## Outcome
 
-In progress.
+Completed in Photo 0.3.8. All nine A7R V files kept the same decoded pixels and transform. Small, Medium and cropped Small now agree with their mosaic counterparts on As Shot and on manual gain changes. Existing custom settings use the corrected calculation. Old Library previews remain available offline and refresh with the original present. See the [first check](reviews/0_implementation.md) and [verification after repair](reviews/1_implementation.md).
