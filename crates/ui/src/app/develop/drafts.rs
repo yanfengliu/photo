@@ -11,8 +11,11 @@
 //! value meanwhile, so the control never lags the hand, and letting go
 //! sends what waits before the commit.
 
+use std::time::Duration;
+
+use egui::{Context, Event, Id, PointerButton, Pos2};
 use photo_core::develop::{Adj, DevelopSettings};
-use photo_core::meta::FileKind;
+use photo_core::meta::{FileKind, PhotoId};
 
 use super::actions::DevelopAction;
 use crate::app::Cx;
@@ -93,7 +96,9 @@ pub(crate) fn draft(cx: &mut Cx<'_>, edit: Pending) {
 /// control has drawn; the frame a draft waits for wakes the window when it
 /// arrives.
 pub(crate) fn pace(cx: &mut Cx<'_>) {
-    if cx.ui.develop.pending.is_some() && turn(cx) {
+    // A small movement during the second press could become either a
+    // reset or a drag. Keep the first value in the engine until we know.
+    if cx.ui.develop.track_click.is_none() && cx.ui.develop.pending.is_some() && turn(cx) {
         flush(cx);
     }
 }
@@ -102,6 +107,89 @@ pub(crate) fn pace(cx: &mut Cx<'_>) {
 pub(crate) fn flush(cx: &mut Cx<'_>) {
     if let Some(edit) = cx.ui.develop.pending.take() {
         cx.act(Action::Develop(edit.into_action()));
+    }
+}
+
+/// The first click on a track previews its value immediately. Only the
+/// history step waits, so a double-click can replace it with a reset.
+pub(crate) struct TrackClick {
+    photo: PhotoId,
+    track: Id,
+    position: Pos2,
+    until: f64,
+}
+
+impl TrackClick {
+    /// Called only at the end of a panel edit. The widget that actually
+    /// received the click can also be a wheel, or its compact slider.
+    fn started(cx: &Cx<'_>, ctx: &Context) -> Option<Self> {
+        let track = ctx.interaction_snapshot(|i| i.clicked)?;
+        let response = ctx.read_response(track)?;
+        if !response.sense.senses_drag()
+            || !response.clicked_by(PointerButton::Primary)
+            || response.double_clicked()
+            || response.triple_clicked()
+        {
+            return None;
+        }
+        let delay = ctx.options(|o| o.input_options.max_double_click_delay);
+        let click = Self {
+            photo: cx.engine.develop()?.photo(),
+            track,
+            position: response.interact_pointer_pos()?,
+            until: ctx.input(|input| input.time) + delay,
+        };
+        ctx.request_repaint_after(Duration::from_secs_f64(delay));
+        Some(click)
+    }
+}
+
+/// Send the final value, even if the last draft is still being rendered.
+/// Drags, keys and resets can be recorded straight away.
+pub(crate) fn finish(cx: &mut Cx<'_>, ctx: &Context) {
+    flush(cx);
+    cx.ui.develop.track_click = TrackClick::started(cx, ctx);
+    if cx.ui.develop.track_click.is_none() {
+        cx.act(Action::Develop(DevelopAction::Commit));
+    }
+}
+
+/// Resolve the first click before shortcuts or the next control can act.
+/// Use the same time and distance limits as egui's click counter.
+pub(crate) fn settle_click(cx: &mut Cx<'_>, ctx: &Context) {
+    let Some(click) = cx.ui.develop.track_click.take() else {
+        return;
+    };
+    if cx.engine.develop().map(|s| s.photo()) != Some(click.photo) {
+        return;
+    }
+    let reach = ctx.options(|o| o.input_options.max_click_dist);
+    let track = ctx.read_response(click.track).filter(|r| r.enabled());
+    let left = ctx.input(|input| {
+        let other = !input.raw.dropped_files.is_empty()
+            || input.events.iter().any(|e| match e {
+                Event::PointerButton { pos, button, .. } => {
+                    *button != PointerButton::Primary
+                        || pos.distance(click.position) >= reach
+                        || !track.as_ref().is_some_and(|r| r.rect.contains(*pos))
+                }
+                Event::Key { pressed: true, .. }
+                | Event::MouseWheel { .. }
+                | Event::AccessKitActionRequest(_)
+                | Event::WindowFocused(false) => true,
+                _ => false,
+            });
+        if other || input.pointer.is_decidedly_dragging() {
+            0.0
+        } else {
+            click.until - input.time
+        }
+    });
+    if left > 0.0 && track.is_some() {
+        ctx.request_repaint_after(Duration::from_secs_f64(left));
+        cx.ui.develop.track_click = Some(click);
+    } else {
+        cx.act(Action::Develop(DevelopAction::Commit));
     }
 }
 

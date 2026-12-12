@@ -184,7 +184,7 @@ fn point(
     let draft = response
         .changed
         .then(|| Pending::Settings(Box::new(settings)));
-    edited(cx, draft, response.finished);
+    edited(ui, cx, draft, response.finished);
     ui.add_space(space::XS);
     ui.label(
         RichText::new(

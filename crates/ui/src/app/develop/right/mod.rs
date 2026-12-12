@@ -298,18 +298,18 @@ pub(crate) fn slider_in(
     }
     let response = widget.show(ui);
     let draft = response.changed.then_some(Pending::Adjust(adj, value));
-    edited(cx, draft, response.finished);
+    let reset = response.reset && cx.ui.develop.track_click.is_some();
+    edited(ui, cx, draft, response.finished || reset);
 }
 
 /// What a control reported: `draft` while it moves, `finished` when it is
 /// let go (or made a one-step edit), which commits.
-pub(crate) fn edited(cx: &mut Cx<'_>, draft: Option<Pending>, finished: bool) {
+pub(crate) fn edited(ui: &Ui, cx: &mut Cx<'_>, draft: Option<Pending>, finished: bool) {
     if let Some(draft) = draft {
         drafts::draft(cx, draft);
     }
     if finished {
-        drafts::flush(cx);
-        cx.act(Action::Develop(DevelopAction::Commit));
+        drafts::finish(cx, ui.ctx());
     }
 }
 

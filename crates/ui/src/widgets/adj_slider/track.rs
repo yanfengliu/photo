@@ -93,6 +93,7 @@ impl Track<'_> {
 
         if meant_double_click(response, burst) {
             gesture = None;
+            edit.reset = true;
             edit.commit(value, self.default);
             end_click_burst(ui.ctx(), self.id);
         } else if let Some(pointer) = response.interact_pointer_pos()

@@ -278,6 +278,10 @@
     {
       "id": 20,
       "theme": "camera-distortion"
+    },
+    {
+      "id": 21,
+      "theme": "slider-reset"
     }
   ]
 }

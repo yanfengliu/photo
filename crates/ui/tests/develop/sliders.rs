@@ -8,8 +8,8 @@ use photo_core::develop::WbPreset;
 use photo_engine::Quality;
 
 use crate::{
-    Studio, TestResult, develop, frame_luma, history, scene_files, session, settings, settle,
-    slider, track_x,
+    Studio, TestResult, develop, frame_luma, history, open_panel, scene_files, session, settings,
+    settle, slider, track_x,
 };
 
 #[test]
@@ -97,7 +97,242 @@ fn a_double_click_on_the_label_or_the_track_resets_the_slider() -> TestResult {
     settle(&mut harness)?;
     assert_eq!(settings(&harness).tone.contrast, 0.0, "the track resets");
     assert_eq!(slider(&harness, "Contrast")?.value, Some(0.0));
-    assert!(history(&harness).len() > steps, "a reset is a step");
+    assert_eq!(history(&harness).len(), steps + 1, "one step for the reset");
+    harness.press_key(Key::Z, Modifiers::COMMAND)?;
+    settle(&mut harness)?;
+    assert_eq!(settings(&harness).tone.contrast, -25.0);
+    Ok(())
+}
+
+#[test]
+fn one_undo_after_a_temperature_track_reset_restores_the_custom_balance() -> TestResult {
+    let (_dir, files) = scene_files();
+    let studio = Studio::new();
+    let mut app = studio.app_with(files);
+    develop(&mut app, "scene.dng")?;
+    let original = settings(&app);
+    app.set_value(Role::Slider, "Temp", 5600.0)?;
+    settle(&mut app)?;
+    let manual = settings(&app);
+    assert_eq!(manual.white_balance.preset, WbPreset::Custom);
+    assert_eq!(manual.white_balance.temp, 5600.0);
+    let before = history(&app);
+
+    // The centre of this logarithmic track is 10000 K. That first click
+    // must never enter the catalog as a separate temperature change.
+    app.double_click(Role::Slider, "Temp")?;
+    settle(&mut app)?;
+    assert_eq!(settings(&app), original);
+    assert_eq!(history(&app).len(), before.len() + 1, "{:?}", history(&app));
+    app.press_key(Key::Z, Modifiers::COMMAND)?;
+    settle(&mut app)?;
+    assert_eq!(settings(&app), manual);
+    assert_eq!(history(&app), before);
+    app.press_key(Key::Z, Modifiers::COMMAND | Modifiers::SHIFT)?;
+    settle(&mut app)?;
+    assert_eq!(settings(&app), original);
+    Ok(())
+}
+
+#[test]
+fn resetting_an_already_neutral_track_keeps_the_previous_undo_and_full_quality() -> TestResult {
+    let (_dir, files) = scene_files();
+    let studio = Studio::new();
+    let mut app = studio.app_with(files);
+    develop(&mut app, "scene.png")?;
+    let original = settings(&app);
+    app.set_value(Role::Slider, "Brilliance", 36.0)?;
+    settle(&mut app)?;
+    let before = history(&app);
+    let track = slider(&app, "Shadows")?.rect;
+    app.double_click_at(pos2(track.left() + 24.0, track.center().y))?;
+    app.advance(0.6);
+    settle(&mut app)?;
+    assert_eq!(settings(&app).tone.shadows, 0.0);
+    assert_eq!(history(&app), before);
+    let session = session(&app);
+    let frame = session.frame().ok_or("restored image")?;
+    assert_eq!(frame.version(), session.version());
+    assert_eq!(frame.quality(), Quality::Full);
+    app.press_key(Key::Z, Modifiers::COMMAND)?;
+    settle(&mut app)?;
+    assert_eq!(settings(&app), original);
+    Ok(())
+}
+
+#[test]
+fn a_single_click_and_the_next_adjustment_are_distinct_undo_steps() -> TestResult {
+    let (_dir, files) = scene_files();
+    let studio = Studio::new();
+    let mut app = studio.app_with(files);
+    develop(&mut app, "scene.png")?;
+    let original = settings(&app);
+    let n = history(&app).len();
+    let bar = slider(&app, "Contrast")?;
+    let pos = pos2(track_x(&bar, -65.0), bar.rect.center().y);
+    app.click_at(pos)?;
+    let first = settings(&app);
+    assert!(first.tone.contrast < -60.0);
+    app.set_value(Role::Slider, "Brilliance", 15.0)?;
+    settle(&mut app)?;
+    assert_eq!(history(&app).len(), n + 2);
+    app.press_key(Key::Z, Modifiers::COMMAND)?;
+    settle(&mut app)?;
+    assert_eq!(settings(&app), first);
+    app.press_key(Key::Z, Modifiers::COMMAND)?;
+    settle(&mut app)?;
+    assert_eq!(settings(&app), original);
+
+    // A single click with no following gesture also finishes by itself.
+    app.click_at(pos)?;
+    app.advance(0.6);
+    settle(&mut app)?;
+    assert_eq!(settings(&app), first);
+    assert_eq!(history(&app).len(), n + 1);
+    assert!(!session(&app).is_editing());
+    assert_eq!(
+        session(&app).frame().ok_or("full frame")?.quality(),
+        Quality::Full
+    );
+    Ok(())
+}
+
+#[test]
+fn a_single_click_survives_immediate_undo_switch_and_quit() -> TestResult {
+    let (_dir, files) = scene_files();
+    let studio = Studio::new();
+    let mut app = studio.app_with(files);
+    develop(&mut app, "scene.png")?;
+    let original = settings(&app);
+    let bar = slider(&app, "Brilliance")?;
+    let pos = pos2(track_x(&bar, 42.0), bar.rect.center().y);
+    app.click_at(pos)?;
+    let first = settings(&app);
+    assert!(first.tone.brilliance > 38.0);
+    app.press_key(Key::Z, Modifiers::COMMAND)?;
+    settle(&mut app)?;
+    assert_eq!(settings(&app), original);
+    app.click_at(pos)?;
+    app.press_key(Key::G, Modifiers::NONE)?;
+    develop(&mut app, "scene.dng")?;
+    app.advance(0.6);
+    assert_eq!(settings(&app).tone.brilliance, 0.0);
+    assert!(history(&app).is_empty());
+    app.press_key(Key::G, Modifiers::NONE)?;
+    develop(&mut app, "scene.png")?;
+    assert_eq!(settings(&app), first);
+    assert_eq!(history(&app).len(), 1);
+
+    let bar = slider(&app, "Blacks")?;
+    app.click_at(pos2(track_x(&bar, -38.0), bar.rect.center().y))?;
+    let last = settings(&app);
+    assert!(last.tone.blacks < -32.0);
+    drop(app);
+    let mut reopened = studio.app();
+    develop(&mut reopened, "scene.png")?;
+    assert_eq!(settings(&reopened), last);
+    assert_eq!(history(&reopened).len(), 2);
+    Ok(())
+}
+
+#[test]
+fn resetting_a_detail_lens_or_compact_slider_also_makes_one_step() -> TestResult {
+    let (_dir, files) = scene_files();
+    let studio = Studio::new();
+    let mut app = studio.app_with(files);
+    develop(&mut app, "scene.dng")?;
+    for (panel, name, manual, default) in [
+        ("Detail", "Noise Color", 41.0, 25.0),
+        ("Lens Corrections", "Lens Distortion", 17.0, 0.0),
+        ("Color Grading", "Shadows Luminance", 38.0, 0.0),
+    ] {
+        open_panel(&mut app, panel)?;
+        app.set_value(Role::Slider, name, manual)?;
+        settle(&mut app)?;
+        let before = settings(&app);
+        let count = history(&app).len();
+        let track = slider(&app, name)?.rect;
+        app.double_click_at(pos2(track.left() + 9.0, track.center().y))?;
+        settle(&mut app)?;
+        assert_eq!(slider(&app, name)?.value, Some(default), "{name}");
+        assert_eq!(history(&app).len(), count + 1, "{name}");
+        app.press_key(Key::Z, Modifiers::COMMAND)?;
+        settle(&mut app)?;
+        assert_eq!(settings(&app), before, "{name}");
+    }
+    Ok(())
+}
+
+#[test]
+fn the_first_click_can_hit_the_default_and_the_third_cannot_undo_the_reset() -> TestResult {
+    let (_dir, files) = scene_files();
+    let studio = Studio::new();
+    let mut app = studio.app_with(files);
+    develop(&mut app, "scene.png")?;
+    app.set_value(Role::Slider, "Brilliance", 39.0)?;
+    settle(&mut app)?;
+    let count = history(&app).len();
+    let center = slider(&app, "Brilliance")?.rect.center();
+    app.double_click_at(center)?;
+    assert_eq!(history(&app).len(), count + 1, "a complete gesture");
+    app.pointer_down(center)?;
+    app.pointer_up(center)?;
+    app.advance(0.6);
+    settle(&mut app)?;
+    assert_eq!(settings(&app).tone.brilliance, 0.0);
+    assert_eq!(history(&app).len(), count + 1);
+    app.press_key(Key::Z, Modifiers::COMMAND)?;
+    settle(&mut app)?;
+    assert_eq!(settings(&app).tone.brilliance, 39.0);
+    Ok(())
+}
+
+#[test]
+fn an_immediate_drag_from_a_clicked_value_starts_a_second_edit() -> TestResult {
+    let (_dir, files) = scene_files();
+    let studio = Studio::new();
+    let mut app = studio.app_with(files);
+    develop(&mut app, "scene.png")?;
+    let bar = slider(&app, "Whites")?;
+    let from = pos2(track_x(&bar, 37.0), bar.rect.center().y);
+    let to = pos2(track_x(&bar, -45.0), from.y);
+    app.click_at(from)?;
+    let first = settings(&app);
+    assert!(first.tone.whites > 33.0);
+    app.pointer_down(from)?;
+    app.pointer_move(pos2(from.x - 2.0, from.y))?;
+    app.pointer_move(to)?;
+    app.pointer_up(to)?;
+    settle(&mut app)?;
+    assert!(settings(&app).tone.whites < -41.0);
+    assert_eq!(history(&app).len(), 2);
+    app.press_key(Key::Z, Modifiers::COMMAND)?;
+    settle(&mut app)?;
+    assert_eq!(settings(&app), first);
+    Ok(())
+}
+
+#[test]
+fn dragging_back_to_the_start_does_not_leave_a_draft_render() -> TestResult {
+    let (_dir, files) = scene_files();
+    let studio = Studio::new();
+    let mut app = studio.app_with(files);
+    develop(&mut app, "scene.png")?;
+    let bar = slider(&app, "Exposure")?;
+    let pos = bar.rect.center();
+    app.pointer_down(pos)?;
+    app.pointer_move(pos2(track_x(&bar, 1.0), pos.y))?;
+    settle(&mut app)?;
+    assert!(settings(&app).tone.exposure > 0.5);
+    app.pointer_move(pos)?;
+    app.pointer_up(pos)?;
+    settle(&mut app)?;
+    assert_eq!(settings(&app).tone.exposure, 0.0);
+    assert!(history(&app).is_empty());
+    let session = session(&app);
+    let frame = session.frame().ok_or("restored image")?;
+    assert_eq!(frame.version(), session.version());
+    assert_eq!(frame.quality(), Quality::Full);
     Ok(())
 }
 

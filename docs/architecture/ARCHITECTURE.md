@@ -42,7 +42,7 @@ Both modules run end to end. In v0.3.4, the engine drives the develop pipeline f
 - Only `photo-catalog` speaks SQL. No SQL is ever built from user text.
 - Only `photo-decode` reads image codecs and EXIF; only `photo-export` writes image files, and it never replaces a file it has not identified. The engine may use the `image` crate solely for its own JPEG preview-cache files; the harness uses it for the PNG artifacts it measures.
 - A turn of a developed photo (a quarter turn or a mirror) is applied only by `DevelopSettings::turn` in `photo-core`, which carries the crop; no other code sets the orientation for a turn.
-- An edit that is still open (a slider being dragged, a tool's unrecorded changes) is committed by the engine before any command that reaches that photo, and when the engine closes.
+- An edit that is still open (a slider being dragged, a tool's unrecorded changes) is committed by the engine before any command that reaches that photo, and when the engine closes. The Develop panel previews a track click immediately. It requests a commit when the double-click interval ends or a different interaction starts. A reset within that interval replaces the preview in the same edit.
 - Only `photo-xmp` reads and writes sidecars. It never writes into an original image file.
 - Only `src/repo.rs`, called from `src/main.rs`, resolves a default storage location. Every library function takes explicit paths, so tests cannot reach real user data.
 - The agent harness acts only through the app's own input (pointer, keys, text on controls found by accessible name) and reads only through read-only accessors; its storage is sandboxed in the run directory unless asked otherwise.

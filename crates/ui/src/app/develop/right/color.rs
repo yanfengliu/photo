@@ -126,7 +126,7 @@ pub(super) fn grading(ui: &mut Ui, cx: &mut Cx<'_>, editing: &Editing) {
         });
     }
     let draft = changed.then(|| Pending::Settings(Box::new(settings)));
-    edited(cx, draft, finished);
+    edited(ui, cx, draft, finished);
     ui.add_space(space::SM);
     sliders(
         ui,

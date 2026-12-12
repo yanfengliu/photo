@@ -225,15 +225,16 @@ fn temperature_and_tint(ui: &mut Ui, cx: &mut Cx<'_>, editing: &Editing) {
             widget = widget.scale(Scale::LOG);
         }
         let response = widget.show(ui);
-        let one_step = response.changed && response.finished;
-        if one_step && shown == spec.clamp(default) && other == other_default {
-            apply(cx, editing, |settings| {
-                settings.white_balance = WhiteBalance::default()
-            });
-            continue;
-        }
-        let draft = response.changed.then_some(Pending::Adjust(adj, shown));
-        edited(cx, draft, response.finished);
+        let reset = response.reset && cx.ui.develop.track_click.is_some();
+        let one_step = (response.changed && response.finished) || reset;
+        let draft = if one_step && shown == spec.clamp(default) && other == other_default {
+            let mut next = editing.settings.clone();
+            next.white_balance = WhiteBalance::default();
+            Some(Pending::Settings(Box::new(next)))
+        } else {
+            response.changed.then_some(Pending::Adjust(adj, shown))
+        };
+        edited(ui, cx, draft, response.finished || reset);
     }
 }
 

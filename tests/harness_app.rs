@@ -389,6 +389,32 @@ fn open_shows_a_photo_in_the_loupe_at_startup_and_later_in_the_app_as_it_is() {
 }
 
 #[test]
+fn wait_idle_includes_a_single_click_on_a_develop_slider() {
+    let dir = tempfile::tempdir().unwrap();
+    let photo = photo_testkit::write_dng(dir.path(), "camera.dng", 300, 200);
+    let live = Live::start_with(Some(photo));
+    let mut client = live.client();
+    client.ok("key", json!({ "name": "d" }));
+    client.ok("wait_idle", json!({}));
+    // The centre of Temp is 10000 K and the fixture starts at As Shot.
+    client.ok("click", json!({ "role": "Slider", "name": "Temp" }));
+    client.ok("wait_idle", json!({}));
+    let seen = client.ok("observe", json!({}));
+    let controls = seen["controls"].as_array().unwrap();
+    assert!(
+        controls
+            .iter()
+            .any(|c| c["name"] == "Temp" && c["numeric"].as_f64() == Some(10000.0))
+    );
+    assert!(
+        controls
+            .iter()
+            .any(|c| c["name"] == "History 1: White Balance: Custom"),
+        "the single click reached history before wait_idle returned"
+    );
+}
+
+#[test]
 fn set_slider_drags_a_slider_to_its_value_and_lets_go() {
     let library = TempLibrary::new();
     let live = Live::start();

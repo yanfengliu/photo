@@ -125,7 +125,6 @@ impl Engine {
         }
         let committed = session.committed.clone();
         self.update_session(committed);
-        self.render_session(Purpose::Main, Quality::Full);
         true
     }
 
@@ -137,7 +136,7 @@ impl Engine {
         Ok(())
     }
 
-    /// Show `settings` for the open photo, uncommitted, and render a draft;
+    /// Show `settings` for the open photo, using drafts during edits;
     /// the before view follows when the geometry moved.
     pub(crate) fn update_session(&mut self, settings: DevelopSettings) {
         let Some(session) = self.develop.as_mut() else {
@@ -152,12 +151,20 @@ impl Engine {
             .is_some_and(|mask| overlay::overlay_moves(&session.settings, &settings, mask));
         session.settings = settings;
         session.version += 1;
+        // A reset or a drag can land back on the stored edit. In that
+        // case commit_edit has nothing to write and won't request a
+        // final render, so restore full quality here.
+        let quality = if session.is_editing() {
+            Quality::Draft
+        } else {
+            Quality::Full
+        };
         if overlay_moves {
-            self.render_session(Purpose::Overlay, Quality::Draft);
+            self.render_session(Purpose::Overlay, quality);
         }
-        self.render_session(Purpose::Main, Quality::Draft);
+        self.render_session(Purpose::Main, quality);
         if moved {
-            self.render_session(Purpose::Before, Quality::Draft);
+            self.render_session(Purpose::Before, quality);
         }
     }
 }

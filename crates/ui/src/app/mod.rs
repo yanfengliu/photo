@@ -184,6 +184,11 @@ impl PhotoApp {
             .flatten()
     }
 
+    /// Whether the last Develop click can still become a reset.
+    pub fn pending_develop_click(&self) -> bool {
+        self.ui.develop.track_click.is_some()
+    }
+
     /// The Develop canvas's zoom.
     pub fn develop_zoom(&self) -> CanvasZoom {
         self.ui.develop.canvas.zoom
@@ -383,6 +388,7 @@ impl eframe::App for PhotoApp {
             self.generation += 1;
             ctx.request_repaint();
         }
+        develop::drafts::settle_click(&mut self.cx(), &ctx);
         self.poll_open_photo(&ctx);
         self.textures.begin_frame(ctx.cumulative_frame_nr());
 

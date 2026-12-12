@@ -2,6 +2,10 @@
 
 One entry per version, newest first. Versions through 0.2.10 belong to the previous app and are in git history before commit `94bd2cf`.
 
+## 0.3.10 — 2026-12-12
+
+Double-clicking a Develop slider resets it in one step. Undo restores the exact previous adjustment, including custom white balance. Resetting an unchanged slider keeps your history intact. Dragging back to the starting value restores the full-quality preview.
+
 ## 0.3.9 — 2026-12-12
 
 In **Lens Corrections** or **Guide…**, click **Camera estimate** to try a Distortion value from the Sony ARW’s own lens measurements. Opening a photo leaves the correction alone. Photo offers a value only when the manual slider is a close fit. You can adjust the result, trim stretched edges and undo. The slider value travels with your existing edits.

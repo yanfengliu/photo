@@ -12,7 +12,7 @@ use photo_engine::{
 
 use super::canvas::map::CanvasMap;
 use super::canvas::{CanvasState, Placement};
-use super::drafts::Pending;
+use super::drafts::{Pending, TrackClick};
 use super::tools::Tools;
 use crate::widgets::{ClippingToggles, PanelGroup};
 
@@ -210,6 +210,8 @@ pub(crate) struct DevelopState {
     /// A draft edit waiting for the frame of the one before (see
     /// `drafts`).
     pub(crate) pending: Option<Pending>,
+    /// The first click can still become a reset on the slider track.
+    pub(crate) track_click: Option<TrackClick>,
     /// The crop, healing and masking tools.
     pub(crate) tools: Tools,
     /// How the canvas mapped the photo to the screen in the last frame,
@@ -242,6 +244,7 @@ impl Default for DevelopState {
             lights: Lights::On,
             navigator_box: (480, 320),
             pending: None,
+            track_click: None,
             tools: Tools::default(),
             map: None,
         }
@@ -299,6 +302,7 @@ impl DevelopState {
         self.hovered_preset = None;
         self.picker = false;
         self.pending = None;
+        self.track_click = None;
     }
 }
 

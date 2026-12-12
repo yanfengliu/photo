@@ -234,6 +234,12 @@ impl Driver {
     pub fn wait_idle(&mut self, timeout: Duration) -> Result<Rest, CmdError> {
         let started = Instant::now();
         let deadline = started + timeout;
+        // A click on a Develop track requests a delayed repaint to finish
+        // the edit. The harness stops at immediate repaints, so advance
+        // its clock through that interval before waiting for the render.
+        if self.app().pending_develop_click() {
+            self.separate_clicks();
+        }
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
             let engine_idle = self.harness.app_mut().app.wait_idle(left);

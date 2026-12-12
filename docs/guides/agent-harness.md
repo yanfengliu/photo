@@ -77,7 +77,7 @@ An action's data can carry `warnings`: the UI was still changing when the action
 | `hover` | `at` | Moves the pointer there. |
 | `set_slider` | `name`, `value` | A real drag of the named slider ending in a release, so commit-on-release behaves as for a user. The value is held to the slider's range; the answer gives the value reached and whether it is exact (within half a step). |
 | `reset_slider` | `name` | Double-clicks the slider, which puts a develop slider back to its default. |
-| `wait_idle` | `timeout_ms` (30000, at most 600000) | Runs frames until the engine reports idle and the UI has come to rest; on timeout, `timeout` with the pending work in the message. |
+| `wait_idle` | `timeout_ms` (30000, at most 600000) | Waits for the engine and UI, including the final render after a single click on a Develop slider. A `timeout` reports the pending work. |
 | `quit` | | Finalises `manifest.json` and ends the session. |
 
 Controls are found by accessible name, exactly as `observe` lists them (`"Import…"` has a real ellipsis). `role` is optional: `Button`, `CheckBox`, `TextInput`, `Slider`, `ListBoxOption` (a grid cell, named by its file name), `RadioButton` and so on, in any case and with or without underscores. When several controls share a name, an interactive one wins over text; a remaining tie is `invalid_params`, and giving `role` settles it. A name that is not on screen is `not_found`, with similar names suggested.
