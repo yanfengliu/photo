@@ -17,7 +17,7 @@ Photo is a catalog-based, non-destructive photo organiser and raw developer for 
 
 The workspace is layered so that the dependency graph is the architecture: shared data types at the bottom, independent engines above them (colour math, image primitives, decoding, catalog, XMP), the develop pipeline and export composing those, an engine that is the whole application without a user interface, and a thin egui layer on top.
 
-At v0.3.2 both modules run end to end: the engine drives the develop pipeline for previews, thumbnails and the Develop canvas, and `photo-export` writes finished files. The same app runs without a window behind the agent harness, which is how it is driven and measured from scripts.
+Both modules run end to end. In v0.3.3, the engine drives the develop pipeline for previews, thumbnails and the Develop canvas, and `photo-export` writes finished files. The same app runs without a window behind the agent harness, which is how it is driven and measured from scripts.
 
 ## Component map
 
@@ -74,6 +74,7 @@ At v0.3.2 both modules run end to end: the engine drives the develop pipeline fo
 
 - **Import.** The engine walks a folder on a worker, `photo-decode` reads metadata and the embedded preview, `photo-xmp` reads any sidecar, and the engine inserts `NewPhoto` records through `photo-catalog` on its own thread.
 - **Browsing.** The UI asks the engine for the current photo list (source, filter, sort); the engine queries the catalog and serves thumbnails from the preview cache, rendering missing ones in the background.
+- **Library loupe.** At 1:1 the UI places the edited image on physical pixel boundaries and asks the preview service for the visible output rectangle. A single interactive job key coalesces pans. Superseded renders are cancelled and their results ignored. The worker shares the decoded source with Develop and renders at full quality. Only the current rectangle is held in memory. Its decoded output dimensions refine the catalog estimate. The standard preview remains the fallback and watches for file changes. The UI uses the identity of the shared pixel buffer to refresh a texture even if the edit version stays the same.
 - **Developing.** A slider change becomes an engine call that updates the active photo's settings and posts a render request; the render worker always takes the newest request, and the result comes back on the next `poll()`. When the change is committed it is written to the catalog with a history step and an undo entry. A tool (crop, healing, a mask) keeps its changes as one open edit until it is closed.
 - **Export.** The engine queues one job per photo, gives each the catalogued originals that share its output's file name, and refuses names that belong to the catalog's originals; `photo-export` renders through `photo-develop` in strips at the requested size and colour space, encodes into a hidden temporary file in the destination folder, and gives it its name by a move that cannot replace.
 - **Agent harness.** `photo --harness` runs the same `PhotoApp` offscreen and answers JSON-line commands on localhost: gestures in, and state, screenshots, full-resolution renders and their statistics out. See [the guide](../guides/agent-harness.md).

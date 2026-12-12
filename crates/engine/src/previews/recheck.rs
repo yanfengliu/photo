@@ -202,6 +202,15 @@ impl Engine {
                 Seen::Changed => {
                     self.previews.forget_watch(&key);
                     self.previews.memory(look.size).remove(&look.photo);
+                    if self
+                        .previews
+                        .loupe
+                        .as_ref()
+                        .is_some_and(|r| r.photo == look.photo)
+                    {
+                        self.clear_loupe();
+                    }
+                    self.shapes.remove(&look.photo);
                     changed = true;
                 }
             }

@@ -84,6 +84,12 @@ Keys are single characters (`"3"`, `"e"`, `"["`, `"\\"`) or names in any case: `
 
 Coordinates and rectangles are logical points from the top left of the window. A screenshot has `pixels_per_point` pixels per point; the harness runs a 1600 x 1000 point window at 1 pixel per point.
 
+## Library focus and culling
+
+Press E, then Z, to see actual pixels. The "Position loupe" control is the image inside the Navigator. A drag there places the centre of the loupe at the pointer, within the photo's edges. After `wait_idle`, `observe.loupe_region` gives the visible rectangle as fractions of the edited photo in left, top, right, bottom order, or `null` outside the loupe or when the whole photo fits. The status line shows 1:1 and dimensions when full detail has arrived. The standard preview's load state describes the underlay only.
+
+Click "Auto Advance" in Grid or Loupe. Use `key` with P, X, U or a digit to mark a photo and advance. Shift with the same key reverses that choice for one press. Check marks and selection with `observe_library`.
+
 ## The Develop tools
 
 Crop, healing and masking are driven with the same commands, the way a user drives them. A key or a button of the tool strip under the histogram opens a tool: `r` or "Crop", `q` or "Healing", `m` or "Linear gradient mask", `m` with `shift` or "Radial gradient mask", `k` or "Brush mask". `enter` (or the panel's "Done") records what the tool changed as one history step, `escape` (or "Discard") drops it, and opening another tool or moving a panel's slider records the open tool's step first. `o` shows and hides the selected mask's red overlay, `x` swaps the crop's orientation, `delete` removes the selected spot or mask.

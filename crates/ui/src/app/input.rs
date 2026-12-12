@@ -9,7 +9,8 @@
 //! nudges with them). Enter and Escape are a tool's only while one is open.
 
 use egui::{Event, FocusDirection, Key, Modifiers};
-use photo_core::meta::{ColorLabel, Flag};
+use photo_core::meta::{ColorLabel, Flag, Rating};
+use photo_engine::Mark;
 
 use super::develop::tools::ToolKey;
 use super::develop::{MaskKind, Tool};
@@ -37,11 +38,12 @@ pub(crate) enum Shortcut {
     View(View),
     Develop,
     ToggleZoom,
-    Rating(u8),
+    Mark {
+        mark: Mark,
+        shift: bool,
+    },
     RatingDown,
     RatingUp,
-    Flag(Flag),
-    Label(ColorLabel),
     QuickCollection,
     Arrow {
         arrow: Arrow,
@@ -121,6 +123,8 @@ pub(crate) fn shortcut(key: Key, modifiers: Modifiers) -> Option<Shortcut> {
         Key::ArrowDown => return arrow(Arrow::Down),
         _ => {}
     }
+    let mark = |mark| Shortcut::Mark { mark, shift };
+    let rating = |stars| mark(Mark::Rating(Rating::new(stars)));
     let found = match (command, shift, key) {
         (false, false, Key::G) => Shortcut::View(View::Grid),
         (false, false, Key::E) => Shortcut::View(View::Loupe),
@@ -128,21 +132,21 @@ pub(crate) fn shortcut(key: Key, modifiers: Modifiers) -> Option<Shortcut> {
         (false, false, Key::N) => Shortcut::View(View::Survey),
         (false, false, Key::D) => Shortcut::Develop,
         (false, false, Key::Space | Key::Z) => Shortcut::ToggleZoom,
-        (false, false, Key::Num0) => Shortcut::Rating(0),
-        (false, false, Key::Num1) => Shortcut::Rating(1),
-        (false, false, Key::Num2) => Shortcut::Rating(2),
-        (false, false, Key::Num3) => Shortcut::Rating(3),
-        (false, false, Key::Num4) => Shortcut::Rating(4),
-        (false, false, Key::Num5) => Shortcut::Rating(5),
+        (false, _, Key::Num0) => rating(0),
+        (false, _, Key::Num1) => rating(1),
+        (false, _, Key::Num2) => rating(2),
+        (false, _, Key::Num3) => rating(3),
+        (false, _, Key::Num4) => rating(4),
+        (false, _, Key::Num5) => rating(5),
         (false, false, Key::OpenBracket) => Shortcut::RatingDown,
         (false, false, Key::CloseBracket) => Shortcut::RatingUp,
-        (false, false, Key::P) => Shortcut::Flag(Flag::Picked),
-        (false, false, Key::X) => Shortcut::Flag(Flag::Rejected),
-        (false, false, Key::U) => Shortcut::Flag(Flag::Unflagged),
-        (false, false, Key::Num6) => Shortcut::Label(ColorLabel::Red),
-        (false, false, Key::Num7) => Shortcut::Label(ColorLabel::Yellow),
-        (false, false, Key::Num8) => Shortcut::Label(ColorLabel::Green),
-        (false, false, Key::Num9) => Shortcut::Label(ColorLabel::Blue),
+        (false, _, Key::P) => mark(Mark::Flag(Flag::Picked)),
+        (false, _, Key::X) => mark(Mark::Flag(Flag::Rejected)),
+        (false, _, Key::U) => mark(Mark::Flag(Flag::Unflagged)),
+        (false, _, Key::Num6) => mark(Mark::ToggleLabel(ColorLabel::Red)),
+        (false, _, Key::Num7) => mark(Mark::ToggleLabel(ColorLabel::Yellow)),
+        (false, _, Key::Num8) => mark(Mark::ToggleLabel(ColorLabel::Green)),
+        (false, _, Key::Num9) => mark(Mark::ToggleLabel(ColorLabel::Blue)),
         (false, false, Key::B) => Shortcut::QuickCollection,
         (false, false, Key::Home) => Shortcut::First,
         (false, false, Key::End) => Shortcut::Last,
@@ -189,6 +193,7 @@ pub(crate) fn shortcut(key: Key, modifiers: Modifiers) -> Option<Shortcut> {
 fn applies(shortcut: Shortcut, scope: Scope) -> bool {
     let develop = scope.module == Module::Develop;
     match shortcut {
+        Shortcut::Mark { shift: true, .. } => !develop,
         Shortcut::Before
         | Shortcut::SideBySide
         | Shortcut::Split
@@ -214,6 +219,7 @@ pub(crate) fn take_shortcuts(ctx: &egui::Context, scope: Scope) -> Vec<Shortcut>
         input.events.retain(|event| {
             let Event::Key {
                 key,
+                physical_key,
                 pressed,
                 repeat,
                 modifiers,
@@ -222,7 +228,17 @@ pub(crate) fn take_shortcuts(ctx: &egui::Context, scope: Scope) -> Vec<Shortcut>
             else {
                 return true;
             };
-            let Some(shortcut) = shortcut(*key, *modifiers) else {
+            // Shift+1 can arrive as "!" with a physical 1. Keep logical
+            // letters and digits, falling back only for shifted number keys.
+            let binding = shortcut(*key, *modifiers).or_else(|| {
+                let physical = (*physical_key)?;
+                if modifiers.shift && (Key::Num0..=Key::Num9).contains(&physical) {
+                    shortcut(physical, *modifiers)
+                } else {
+                    None
+                }
+            });
+            let Some(shortcut) = binding else {
                 return true;
             };
             if !applies(shortcut, scope) || (focused && matches!(shortcut, Shortcut::Arrow { .. }))
@@ -259,13 +275,14 @@ mod tests {
     #[test]
     fn plain_keys_rate_flag_label_and_switch_views() {
         let plain = |key| shortcut(key, Modifiers::NONE);
-        assert_eq!(plain(Key::Num0), Some(Shortcut::Rating(0)));
-        assert_eq!(plain(Key::Num5), Some(Shortcut::Rating(5)));
-        assert_eq!(plain(Key::P), Some(Shortcut::Flag(Flag::Picked)));
-        assert_eq!(plain(Key::X), Some(Shortcut::Flag(Flag::Rejected)));
-        assert_eq!(plain(Key::U), Some(Shortcut::Flag(Flag::Unflagged)));
-        assert_eq!(plain(Key::Num6), Some(Shortcut::Label(ColorLabel::Red)));
-        assert_eq!(plain(Key::Num9), Some(Shortcut::Label(ColorLabel::Blue)));
+        let mark = |mark| Some(Shortcut::Mark { mark, shift: false });
+        assert_eq!(plain(Key::Num0), mark(Mark::Rating(Rating::UNRATED)));
+        assert_eq!(plain(Key::Num5), mark(Mark::Rating(Rating::new(5))));
+        assert_eq!(plain(Key::P), mark(Mark::Flag(Flag::Picked)));
+        assert_eq!(plain(Key::X), mark(Mark::Flag(Flag::Rejected)));
+        assert_eq!(plain(Key::U), mark(Mark::Flag(Flag::Unflagged)));
+        assert_eq!(plain(Key::Num6), mark(Mark::ToggleLabel(ColorLabel::Red)));
+        assert_eq!(plain(Key::Num9), mark(Mark::ToggleLabel(ColorLabel::Blue)));
         assert_eq!(plain(Key::G), Some(Shortcut::View(View::Grid)));
         assert_eq!(plain(Key::E), Some(Shortcut::View(View::Loupe)));
         assert_eq!(plain(Key::C), Some(Shortcut::View(View::Compare)));
@@ -316,6 +333,26 @@ mod tests {
         assert!(!applies(Shortcut::Overlay, develop(Some(Tool::Heal))));
         assert!(applies(Shortcut::Tool(ToolKey::Crop), LIBRARY));
         assert!(applies(Shortcut::Export, LIBRARY));
+    }
+
+    #[test]
+    fn a_shifted_digit_reported_as_punctuation_still_rates_only_once() {
+        let ctx = egui::Context::default();
+        ctx.input_mut(|input| {
+            for repeat in [false, true] {
+                input.events.push(Event::Key {
+                    key: Key::Exclamationmark,
+                    physical_key: Some(Key::Num1),
+                    pressed: true,
+                    repeat,
+                    modifiers: Modifiers::SHIFT,
+                });
+            }
+        });
+        assert_eq!(
+            take_shortcuts(&ctx, LIBRARY),
+            [shortcut(Key::Num1, Modifiers::SHIFT).unwrap()]
+        );
     }
 
     #[test]
@@ -389,6 +426,7 @@ mod tests {
         );
         assert_eq!(shortcut(Key::ArrowRight, Modifiers::COMMAND), None);
         assert!(shortcut(Key::ArrowDown, Modifiers::NONE).is_some_and(Shortcut::repeats));
-        assert!(!Shortcut::Rating(3).repeats());
+        assert!(!shortcut(Key::Num3, Modifiers::NONE).unwrap().repeats());
+        assert!(!shortcut(Key::Num3, Modifiers::SHIFT).unwrap().repeats());
     }
 }

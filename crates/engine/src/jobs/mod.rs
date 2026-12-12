@@ -48,6 +48,8 @@ pub(crate) enum Lane {
 /// What an interactive job is for, so that a repeated request can find it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum JobKey {
+    /// The visible rectangle of the Library loupe. Only the latest can be useful.
+    Loupe,
     /// A preview of a catalogued photo.
     Preview(PhotoId, PreviewSize),
     /// The thumbnail of a file offered for import.

@@ -457,6 +457,21 @@ fn another_tool_or_a_panels_slider_records_the_crop_as_a_step_of_its_own() -> Te
     settle(&mut harness)?;
     let wide = harness.app().crop_rect().ok_or("the rectangle is drawn")?;
     assert!((wide.aspect_ratio() - 5.0 / 4.0).abs() < 0.01, "{wide:?}");
+    // Only X swaps the aspect. The other flag keys still mark this photo.
+    let photo = session(&harness).photo();
+    for (key, expected) in [
+        (Key::P, photo_core::meta::Flag::Picked),
+        (Key::U, photo_core::meta::Flag::Unflagged),
+    ] {
+        harness.press_key(key, Modifiers::NONE)?;
+        assert_eq!(harness.app().crop_rect(), Some(wide), "{key:?}");
+        assert_eq!(
+            harness.app().engine().summary(photo).unwrap().flag,
+            expected
+        );
+    }
+    harness.press_key(Key::X, Modifiers::SHIFT)?;
+    assert_eq!(harness.app().crop_rect(), Some(wide));
     harness.press_key(Key::X, Modifiers::NONE)?;
     settle(&mut harness)?;
     let tall = harness.app().crop_rect().ok_or("the rectangle is drawn")?;

@@ -4,17 +4,23 @@ A catalog-based, non-destructive photo organiser and raw developer for macOS and
 
 Photo is an independent project. It is not affiliated with Adobe, uses none of Adobe's code, artwork or names, and does not aim for pixel-identical output: slider names, ranges and `crs:` XMP values follow shared conventions, while the rendering math is its own and is documented with its real sources.
 
-> Status: under construction. Version 0.3.2 has both modules working end to end: import, organise and cull in the Library, edit in Develop, and export. It has been run on synthetic test photos and on one real camera RAW (a Sony A7R V file), which at default settings renders within about a quarter stop of the camera's own JPEG. The previous app (an iced GPU viewer, v0.2.10) is preserved in history at commit `94bd2cf`. See [the plan](docs/work/12_lightroom-workflow-restart/plan.md) and [the design](docs/work/12_lightroom-workflow-restart/design.md) for what is being built and in what order.
+> Status: under construction. Version 0.3.3 adds full-resolution focus checks and Auto Advance to the Library. Both modules work end to end, from import to export. It has been run on synthetic test photos and on one real camera RAW (a Sony A7R V file), which at default settings renders within about a quarter stop of the camera's own JPEG. The previous app (an iced GPU viewer, v0.2.10) is preserved in history at commit `94bd2cf`. See [the plan](docs/work/12_lightroom-workflow-restart/plan.md) and [the design](docs/work/12_lightroom-workflow-restart/design.md) for what is being built and in what order.
 
 ## Feature overview
 
-| Area | State at 0.3.2 |
+| Area | State at 0.3.3 |
 | --- | --- |
-| Library module: import, grid, loupe, compare, survey, filter bar, catalog, folders, collections and smart collections, keywords, metadata, Quick Develop, undo | Working |
+| Library module: import, grid, 1:1 loupe, Auto Advance, compare, survey, filter bar, catalog, folders, collections and smart collections, keywords, metadata, Quick Develop, undo | Working |
 | Develop module: Basic, Tone Curve, Color Mixer, Color Grading, Detail, Lens Corrections, Transform, Effects and Calibration panels; crop and straighten, healing, linear, radial and brush masks; before and after, clipping, history, snapshots, presets, copy and paste | Working |
 | Export: JPEG, PNG and TIFF, resizing, colour space, name templates, output sharpening, metadata choices, a text watermark, export presets | Working, reviewed by one model |
 | Catalog (SQLite) and XMP sidecars | Working, reviewed by two models |
 | Agent harness (`photo --harness`, `harnessctl`): drives the real app headlessly and measures what it shows | Working; see [the guide](docs/guides/agent-harness.md) |
+
+## Culling a shoot
+
+1. Select a photo and press **E** for Loupe. Click the part you want to check, or press **Z** for a centred 1:1 view. Wait for the dimensions next to **1:1** before judging sharpness. The ordinary preview stays visible while the original loads. If the original is offline, the status line says full resolution is unavailable.
+2. Drag the photo to pan. Click or drag in the Navigator to jump to another detail. Move between frames with the arrow keys to check the same relative position. Press **Space** to return to Fit or Fill.
+3. Turn on **Auto Advance** in Grid or Loupe. Pick with **P**, reject with **X**, clear a flag with **U**, set stars with **0–5**, or toggle a colour with **6–9**. Photo moves to the next frame in the order you saw before the mark. Hold **Shift** with one of those keys to reverse Auto Advance for that press. It starts off each session. Rating a batch in Grid keeps the batch selected.
 
 ## Where your data lives
 

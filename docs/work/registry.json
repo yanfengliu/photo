@@ -246,6 +246,10 @@
     {
       "id": 12,
       "theme": "lightroom-workflow-restart"
+    },
+    {
+      "id": 13,
+      "theme": "library-culling"
     }
   ]
 }

@@ -36,6 +36,7 @@ pub(super) const CLOSING_PATIENCE: Duration = Duration::from_secs(2);
 impl Drop for Engine {
     fn drop(&mut self) {
         self.shutdown.cancel();
+        self.clear_loupe();
         self.exports.cancel_all();
         if std::thread::panicking() {
             self.pool.shut_down();

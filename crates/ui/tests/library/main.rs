@@ -3,12 +3,14 @@
 //! drags on controls found by role and accessible name, and checked against
 //! what the engine then holds.
 
+mod advance;
 mod attributes;
 mod collections;
 mod export;
 mod export_snapshots;
 mod import;
 mod keywords;
+mod loupe;
 mod narrow;
 mod open;
 mod performance;

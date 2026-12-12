@@ -55,7 +55,7 @@ pub enum Zoom {
     Fit,
     /// The work area filled, the overflow cropped (drag to pan).
     Fill,
-    /// One pixel of the preview to one pixel of the screen (drag to pan).
+    /// One full-resolution output pixel per physical screen pixel (drag to pan).
     OneToOne,
 }
 
@@ -113,8 +113,9 @@ pub(crate) struct LoupeState {
     pub(crate) zoom: Zoom,
     /// The zoom Space and Z go back to from 1:1.
     pub(crate) fitted: Zoom,
-    /// How far the photo's centre is from the work area's centre, in
-    /// points.
+    /// The offset of the photo's centre from the middle of the view, as
+    /// fractions of its size. Preserve the focus point across a burst,
+    /// even when successive frames have different resolutions.
     pub(crate) pan: egui::Vec2,
 }
 
@@ -198,6 +199,8 @@ pub(crate) struct UiState {
     pub(crate) loupe_region: Option<Rect>,
     pub(crate) compare: ComparePair,
     pub(crate) grid: GridState,
+    /// Move to the next photo after a mark in the grid or loupe.
+    pub(crate) auto_advance: bool,
     pub(crate) filter_bar: FilterBarState,
     pub(crate) left: LeftState,
     pub(crate) right: RightState,
@@ -238,6 +241,7 @@ impl Default for UiState {
             loupe_region: None,
             compare: ComparePair::default(),
             grid: GridState::default(),
+            auto_advance: false,
             filter_bar: FilterBarState::default(),
             left: LeftState::default(),
             right: RightState::default(),

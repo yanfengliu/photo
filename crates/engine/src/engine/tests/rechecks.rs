@@ -29,6 +29,37 @@ fn shape(preview: &Preview) -> (u32, u32) {
 }
 
 #[test]
+fn replacing_the_file_invalidates_loupe_detail_and_refines_the_output_size() {
+    use crate::LoupeDetail;
+    let (_files_dir, files) = jpegs(1, 96, 64);
+    let (_dir, mut engine, ids) = engine_with(&files, 2);
+    let photo = ids[0];
+    let rect = photo_core::geom::Rect::from_size(42.0, 40.0);
+    engine.standard_preview(photo);
+    engine.loupe_detail(photo, rect);
+    assert!(engine.wait_idle(PATIENCE));
+    assert!(matches!(
+        engine.loupe_detail(photo, rect),
+        LoupeDetail::Ready(_)
+    ));
+    assert_eq!(engine.displayed_size(photo), Some((96, 64)));
+    replace(&files[0]);
+    engine.previews.recheck_after = Duration::ZERO;
+    engine.standard_preview(photo);
+    assert!(engine.wait_idle(PATIENCE));
+    assert!(matches!(
+        engine.loupe_detail(photo, rect),
+        LoupeDetail::Pending
+    ));
+    assert!(engine.wait_idle(PATIENCE));
+    assert!(matches!(
+        engine.loupe_detail(photo, rect),
+        LoupeDetail::Ready(_)
+    ));
+    assert_eq!(engine.displayed_size(photo), Some((64, 96)));
+}
+
+#[test]
 fn while_a_look_is_out_asking_again_sends_no_other() {
     let (_files_dir, files) = jpegs(3, 96, 64);
     let (_dir, mut engine, ids) = engine_with(&files, 1);

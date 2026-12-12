@@ -4,8 +4,8 @@
 //! Develop has keys of its own.
 
 use photo_core::develop::Turn;
-use photo_core::meta::Rating;
-use photo_engine::{CollectionKind, Movement, Source, Target};
+use photo_core::meta::Flag;
+use photo_engine::{CollectionKind, Mark, Movement, Source, Target};
 
 use super::Cx;
 use super::actions::Action;
@@ -30,15 +30,16 @@ pub(crate) fn shortcut(cx: &mut Cx<'_>, ctx: &egui::Context, shortcut: Shortcut)
             View::Grid => open_view(cx, View::Loupe),
             View::Compare | View::Survey => {}
         },
-        Shortcut::Rating(stars) => cx.act(Action::SetRating(target, Rating::new(stars))),
         Shortcut::RatingDown => cx.act(Action::DecreaseRating(target)),
         Shortcut::RatingUp => cx.act(Action::IncreaseRating(target)),
         // With the crop tool open, X lays the rectangle the other way.
-        Shortcut::Flag(_) if in_develop && cx.ui.develop.tools.open == Some(Tool::Crop) => {
+        Shortcut::Mark {
+            mark: Mark::Flag(Flag::Rejected),
+            shift: false,
+        } if in_develop && cx.ui.develop.tools.open == Some(Tool::Crop) => {
             crop::swap(cx);
         }
-        Shortcut::Flag(flag) => cx.act(Action::SetFlag(target, flag)),
-        Shortcut::Label(label) => cx.act(Action::ToggleLabel(target, label)),
+        Shortcut::Mark { mark, shift } => set_mark(cx, mark, shift),
         Shortcut::QuickCollection => cx.act(Action::ToggleQuickCollection(target)),
         Shortcut::Arrow { arrow, extend } => arrow_key(cx, arrow, extend),
         Shortcut::First => cx.act(Action::MoveActive {
@@ -110,6 +111,20 @@ pub(crate) fn shortcut(cx: &mut Cx<'_>, ctx: &egui::Context, shortcut: Shortcut)
         }
     }
     ctx.request_repaint();
+}
+
+/// The toolbar and keyboard mark the same photos. Shift reverses the
+/// session preference for just this mark.
+pub(crate) fn set_mark(cx: &mut Cx<'_>, mark: Mark, shift: bool) {
+    let culling = cx.ui.module == Module::Library && matches!(cx.ui.view, View::Grid | View::Loupe);
+    if shift && !culling {
+        return;
+    }
+    cx.act(Action::Mark {
+        target: target(cx),
+        mark,
+        advance: culling && cx.ui.auto_advance != shift,
+    });
 }
 
 /// The photos a photo key applies to: the selection in the grid, the photo

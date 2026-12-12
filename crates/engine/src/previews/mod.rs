@@ -32,6 +32,7 @@
 
 mod disk;
 mod job;
+mod loupe;
 mod recheck;
 pub(crate) mod render;
 mod types;
@@ -45,6 +46,7 @@ use photo_catalog::CatalogError;
 use photo_core::meta::{FileKind, PhotoId};
 use photo_imaging::Histogram;
 
+pub use loupe::LoupeDetail;
 pub use types::{LoadState, Preview, PreviewOrigin, PreviewSize, PreviewState};
 
 use crate::engine::{Engine, JobFailure};
@@ -70,6 +72,8 @@ const STAMPS_KEPT: usize = 1 << 16;
 
 /// The memory side of the preview service.
 pub(crate) struct Previews {
+    /// The single in-memory 1:1 region shown over the standard preview.
+    loupe: Option<loupe::Request>,
     thumbnails: Lru<PhotoId, Preview>,
     standard: Lru<PhotoId, Preview>,
     /// The develop version each preview being made is for.
@@ -99,6 +103,7 @@ pub(crate) struct Previews {
 impl Default for Previews {
     fn default() -> Self {
         Self {
+            loupe: None,
             thumbnails: Lru::new(THUMBNAIL_MEMORY),
             standard: Lru::new(STANDARD_MEMORY),
             in_flight: HashMap::new(),
@@ -134,7 +139,9 @@ impl Previews {
     /// How many previews (of photos and of import candidates) are being
     /// made.
     pub(crate) fn in_flight(&self) -> usize {
-        self.in_flight.len() + self.candidates_in_flight.len()
+        self.in_flight.len()
+            + self.candidates_in_flight.len()
+            + usize::from(self.loupe.as_ref().is_some_and(loupe::Request::pending))
     }
 
     /// How many source files are waiting for the next look.

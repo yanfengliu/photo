@@ -84,6 +84,7 @@ mod tasks;
 mod toasts;
 mod undo;
 
+pub use attributes::Mark;
 pub use browse::SourceCounts;
 pub use clipboard::SettingsClipboard;
 pub use commands::Target;
@@ -100,7 +101,7 @@ pub use import::{
 };
 pub use keywording::KeywordUse;
 pub use looks::{BUILT_IN_GROUP, BuiltInPreset, PresetInfo, PresetKey};
-pub use previews::{LoadState, Preview, PreviewOrigin, PreviewSize, PreviewState};
+pub use previews::{LoadState, LoupeDetail, Preview, PreviewOrigin, PreviewSize, PreviewState};
 pub use selection::{Movement, Selection};
 pub use still::StillSettings;
 pub use tasks::{TaskId, TaskInfo, TaskKind, TaskState};

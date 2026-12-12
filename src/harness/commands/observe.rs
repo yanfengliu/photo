@@ -68,6 +68,7 @@ pub fn observe(params: &Params<'_>, session: &mut Session<'_>) -> Result<Value, 
         "module": module_name(app.module()),
         "view": view_name(app.view()),
         "zoom": snake(&format!("{:?}", app.zoom())),
+        "loupe_region": app.loupe_region().map(|r| [r.left(), r.top(), r.right(), r.bottom()]),
         "develop": develop_json(app),
         "dialog_open": app.dialog_open(),
         "layout": {

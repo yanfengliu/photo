@@ -12,7 +12,50 @@ use crate::engine::Engine;
 use crate::error::EngineError;
 use crate::undo::{Command, Presence, Values};
 
+/// A direct choice of rating, flag or colour label when culling.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mark {
+    /// Give every target photo this rating.
+    Rating(Rating),
+    /// Give every target photo this flag.
+    Flag(Flag),
+    /// Give every target photo this colour label.
+    Label(ColorLabel),
+    /// Apply this label, clearing it on photos that already have it.
+    ToggleLabel(ColorLabel),
+}
+
 impl Engine {
+    /// Mark the target and optionally advance from a single photo to its
+    /// next neighbour. Advancing applies to the active photo or a one-photo
+    /// selection, never to an explicit list or batch. A confirmed mark
+    /// advances even if its value was unchanged. A refused one never does.
+    pub fn mark(&mut self, target: Target, mark: Mark, advance: bool) -> Result<(), EngineError> {
+        // Save the next id before the mark can reorder the list or filter
+        // the photo out. If filtering already selected that neighbour, this
+        // keeps it there. At the end, leave the normal selection in place.
+        let single = target == Target::Active
+            || (target == Target::Selected && self.selection().selected().len() == 1);
+        let next = if advance && single {
+            self.active_photo()
+                .and_then(|photo| self.index_of(photo))
+                .and_then(|index| self.photos().get(index + 1))
+                .map(|photo| photo.id)
+        } else {
+            None
+        };
+        match mark {
+            Mark::Rating(rating) => self.set_rating(target, rating)?,
+            Mark::Flag(flag) => self.set_flag(target, flag)?,
+            Mark::Label(label) => self.set_label(target, label)?,
+            Mark::ToggleLabel(label) => self.toggle_label(target, label)?,
+        }
+        if let Some(next) = next {
+            self.select_only(next);
+        }
+        Ok(())
+    }
+
     fn records(&self, target: &Target) -> Result<Vec<PhotoRecord>, EngineError> {
         let photos = self.resolve(target);
         if photos.is_empty() {

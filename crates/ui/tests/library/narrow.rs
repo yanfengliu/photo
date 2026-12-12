@@ -38,8 +38,21 @@ const OPTIONAL: [(Role, &str); 4] = [
 /// view offers the sort order.
 fn own(view: Key) -> (&'static [(Role, &'static str)], bool) {
     match view {
-        Key::G => (&[(Role::Slider, "Thumbnail size")], true),
-        Key::E => (&[(Role::Button, "Fit"), (Role::Button, "1:1")], false),
+        Key::G => (
+            &[
+                (Role::Slider, "Thumbnail size"),
+                (Role::Button, "Auto Advance"),
+            ],
+            true,
+        ),
+        Key::E => (
+            &[
+                (Role::Button, "Fit"),
+                (Role::Button, "1:1"),
+                (Role::Button, "Auto Advance"),
+            ],
+            false,
+        ),
         Key::C => (
             &[(Role::Button, "Swap"), (Role::Button, "Make Select")],
             false,

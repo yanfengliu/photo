@@ -2,22 +2,19 @@
 //! 1:1. Drag to pan a photo larger than the work area; click to go between
 //! the fitted zoom and 1:1 at the point clicked.
 //!
-//! It shows the standard preview, with the thumbnail standing in (at the
-//! same size, so nothing moves) until that arrives. Until the develop
-//! pipeline renders full resolution, 1:1 is the standard preview at its own
-//! resolution; the toolbar says so.
+//! Fit and Fill use the standard preview. At 1:1 the same preview is an
+//! underlay while a worker renders just the visible output pixels.
 
 use egui::{Align2, Color32, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
-use photo_engine::{PhotoSummary, PreviewSize};
+use photo_core::geom;
+use photo_engine::{LoupeDetail, PhotoSummary, PreviewSize};
 
 use crate::app::Cx;
+use crate::app::develop::canvas::mapping::{to_pixels, to_points};
 use crate::app::state::Zoom;
 use crate::app::text;
-use crate::app::textures::Shown;
 use crate::theme::{self, palette};
 
-/// The longest edge of a standard preview, in pixels.
-const STANDARD_EDGE: f32 = PreviewSize::Standard.long_edge() as f32;
 /// Room kept around a fitted photo.
 const MARGIN: f32 = 16.0;
 /// Height of the line of information above the photo.
@@ -42,7 +39,14 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         .textures
         .photo(ui.ctx(), cx.engine, photo.id, PreviewSize::Thumbnail);
     let shown = standard.or(thumbnail);
-    let natural = natural_size(&photo, standard, thumbnail);
+    // Use the developed shape before the first pixels arrive. The embedded
+    // preview may have a different crop, and the standard is downsampled.
+    let natural = cx
+        .engine
+        .displayed_size(photo.id)
+        .map(|(width, height)| vec2(width as f32, height as f32))
+        .or_else(|| shown.map(|preview| preview.pixels))
+        .unwrap_or(Vec2::splat(1.0));
     let pixels_per_point = ui.ctx().pixels_per_point();
     let stage = area.with_min_y(area.top() + INFO);
     // A fitted photo keeps a margin; a larger one uses the whole stage.
@@ -60,25 +64,34 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         Sense::click_and_drag(),
     );
     let loupe = &mut cx.ui.loupe;
-    if response.is_pointer_button_down_on() {
-        loupe.pan += ui.input(|input| input.pointer.delta());
+    let view = view_for(loupe.zoom);
+    let size = image_size(loupe.zoom, natural, view.size(), pixels_per_point);
+    if !size.is_finite() || size.x <= 0.0 || size.y <= 0.0 {
+        return;
+    }
+    if response.dragged() {
+        loupe.pan += response.drag_delta() / size;
     }
     if response.hovered() && loupe.zoom != Zoom::Fit {
-        loupe.pan += ui.input(|input| input.smooth_scroll_delta);
+        loupe.pan += ui.input(|input| input.smooth_scroll_delta) / size;
     }
     if response.clicked()
         && let Some(pointer) = response.interact_pointer_pos()
     {
-        let view = view_for(loupe.zoom);
-        let size = image_size(loupe.zoom, natural, view.size(), pixels_per_point);
-        let image = placed(view, size, loupe.pan, pixels_per_point);
+        let image = placed(view, size, loupe.pan * size, pixels_per_point);
         zoom_at(loupe, image, pointer, natural, view, pixels_per_point);
     }
     let view = view_for(loupe.zoom);
     let size = image_size(loupe.zoom, natural, view.size(), pixels_per_point);
-    loupe.pan = clamp_pan(loupe.pan, size, view.size());
-    let image = placed(view, size, loupe.pan, pixels_per_point);
-    cx.ui.loupe_region = region(image, view);
+    let offset = clamp_pan(loupe.pan * size, size, view.size());
+    loupe.pan = offset / size;
+    let image = placed(view, size, offset, pixels_per_point);
+    let seen = region(image, view);
+    if cx.ui.loupe_region != seen {
+        // The Navigator was drawn earlier this frame.
+        cx.ui.loupe_region = seen;
+        ui.ctx().request_repaint();
+    }
 
     let painter = ui.painter_at(stage);
     match shown {
@@ -90,6 +103,11 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
             painter.rect_filled(image, 0.0, palette::WELL);
         }
     }
+    let note = if cx.ui.loupe.zoom == Zoom::OneToOne {
+        Some(detail(ui, cx, &photo, stage, image))
+    } else {
+        None
+    };
     painter.rect_stroke(
         image,
         0.0,
@@ -97,24 +115,46 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         StrokeKind::Outside,
     );
     let band = Rect::from_min_max(area.min, pos2(area.right(), stage.top()));
-    info_line(ui, cx, &photo, band);
+    info_line(ui, cx, &photo, band, note.as_deref());
 }
 
-/// The size, in pixels, of the photo at 1:1: the standard preview's own
-/// size, or while only the thumbnail is there, the size the standard
-/// preview will have.
-fn natural_size(photo: &PhotoSummary, standard: Option<Shown>, thumbnail: Option<Shown>) -> Vec2 {
-    if let Some(standard) = standard {
-        return standard.pixels;
-    }
-    let aspect = thumbnail.map_or(photo.width as f32 / photo.height.max(1) as f32, |t| {
-        t.aspect
-    });
-    let long = (photo.width.max(photo.height) as f32).clamp(1.0, STANDARD_EDGE);
-    if aspect >= 1.0 {
-        vec2(long, long / aspect)
-    } else {
-        vec2(long * aspect, long)
+/// Request and draw exactly the pixels inside the clip. Snap both ends
+/// before subtraction, including at fractional display densities.
+fn detail(ui: &Ui, cx: &mut Cx<'_>, photo: &PhotoSummary, stage: Rect, image: Rect) -> String {
+    let ppp = ui.ctx().pixels_per_point();
+    let full = to_pixels(image, ppp);
+    let tile = full.intersect(to_pixels(stage, ppp));
+    let min = tile.min - full.min;
+    let max = tile.max - full.min;
+    let roi = geom::Rect::new(min.x, min.y, max.x, max.y);
+    match cx.engine.loupe_detail(photo.id, roi) {
+        LoupeDetail::Ready(pixels) => {
+            let id = cx.textures.loupe(ui.ctx(), &pixels);
+            ui.painter_at(stage).image(
+                id,
+                to_points(tile, ppp),
+                Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
+            format!(
+                "1:1    {} × {} px",
+                full.width() as u32,
+                full.height() as u32
+            )
+        }
+        LoupeDetail::Pending => "Loading full resolution…".into(),
+        LoupeDetail::Failed(reason) => {
+            // A removable drive can come back while the view is idle.
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs(5));
+            let response = ui.interact(
+                ui.max_rect().with_max_y(stage.top()),
+                ui.make_persistent_id("loupe-error"),
+                Sense::hover(),
+            );
+            response.on_hover_text(reason);
+            "Full resolution unavailable".into()
+        }
     }
 }
 
@@ -162,7 +202,7 @@ fn zoom_at(
     loupe.toggle();
     let size = image_size(Zoom::OneToOne, natural, view.size(), pixels_per_point);
     let min = pointer - fraction * size;
-    loupe.pan = (min + size / 2.0) - view.center();
+    loupe.pan = ((min + size / 2.0) - view.center()) / size;
 }
 
 /// The part of the photo in view, as fractions of its width and height;
@@ -183,7 +223,7 @@ fn region(image: Rect, view: Rect) -> Option<Rect> {
 
 /// The loupe's status line, above the photo: the file name and the
 /// capture and exposure readings at the left; at 1:1, what 1:1 shows.
-fn info_line(ui: &Ui, cx: &mut Cx<'_>, photo: &PhotoSummary, band: Rect) {
+fn info_line(ui: &Ui, cx: &mut Cx<'_>, photo: &PhotoSummary, band: Rect, note: Option<&str>) {
     let mut parts = vec![text::photo_name(photo)];
     if let Some(time) = &photo.capture_time {
         parts.push(text::date_time(time));
@@ -194,9 +234,6 @@ fn info_line(ui: &Ui, cx: &mut Cx<'_>, photo: &PhotoSummary, band: Rect) {
         parts.extend(record.metadata.iso.map(|iso| format!("ISO {iso}")));
     }
     let painter = ui.painter_at(band);
-    let note = (cx.ui.loupe.zoom == Zoom::OneToOne).then_some(
-        "1:1 shows the standard preview (up to 2048 pixels) until Develop renders full size",
-    );
     let note_width = note.map_or(0.0, |note| {
         let galley =
             painter.layout_no_wrap(note.to_owned(), theme::small_font(), palette::TEXT_DIM);
@@ -272,7 +309,7 @@ mod tests {
         let pointer = pos2(750.0, 125.0);
         zoom_at(&mut loupe, fitted, pointer, natural, view, 1.0);
         assert_eq!(loupe.zoom, Zoom::OneToOne);
-        let zoomed = placed(view, natural, loupe.pan, 1.0);
+        let zoomed = placed(view, natural, loupe.pan * natural, 1.0);
         let fraction = (pointer - zoomed.min) / zoomed.size();
         assert!(
             (fraction - vec2(0.75, 0.25)).length() < 1.0e-4,

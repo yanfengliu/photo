@@ -116,13 +116,13 @@ impl Engine {
                 (record.develop_version, metadata.width, metadata.height)
             }
         };
-        if width == 0 || height == 0 {
-            return None;
-        }
         if let Some((kept, size)) = self.shapes.get(&photo)
             && *kept == version
         {
             return Some(*size);
+        }
+        if width == 0 || height == 0 {
+            return None;
         }
         let size = match self.catalog.develop_settings(photo) {
             Ok(settings) => Geometry::from_settings(width, height, &settings).output_size(),
@@ -132,8 +132,13 @@ impl Engine {
                 return None;
             }
         };
-        self.shapes.insert(photo, (version, size), SHAPE_COST);
+        self.remember_size(photo, version, size);
         Some(size)
+    }
+
+    /// A decode can refine a size reported by the file's metadata.
+    pub(crate) fn remember_size(&mut self, photo: PhotoId, version: u64, size: (u32, u32)) {
+        self.shapes.insert(photo, (version, size), SHAPE_COST);
     }
 
     /// Every folder with its photo count, ordered by path.

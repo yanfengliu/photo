@@ -168,6 +168,14 @@ impl PhotoApp {
         self.ui.loupe.zoom
     }
 
+    /// The part of the photo in view in the Library loupe, as fractions
+    /// of its size. None outside the loupe or when the whole photo fits.
+    pub fn loupe_region(&self) -> Option<egui::Rect> {
+        (self.module() == Module::Library && self.view() == View::Loupe)
+            .then_some(self.ui.loupe_region)
+            .flatten()
+    }
+
     /// The Develop canvas's zoom.
     pub fn develop_zoom(&self) -> CanvasZoom {
         self.ui.develop.canvas.zoom
@@ -429,6 +437,14 @@ impl eframe::App for PhotoApp {
         self.apply_actions(&ctx);
         for toast in self.engine.take_toasts() {
             self.toasts.push(toast.message);
+        }
+        if self.ui.module != Module::Library
+            || self.ui.view != View::Loupe
+            || self.ui.loupe.zoom != Zoom::OneToOne
+            || self.engine.active_photo().is_none()
+        {
+            self.engine.clear_loupe();
+            self.textures.clear_loupe();
         }
         if self.textures.end_frame() {
             ctx.request_repaint();

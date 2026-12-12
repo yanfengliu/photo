@@ -122,6 +122,24 @@ fn navigator(ui: &mut Ui, cx: &mut Cx<'_>) {
             Stroke::new(1.0, palette::SEPARATOR),
             StrokeKind::Outside,
         );
+        if cx.ui.view == crate::app::View::Loupe {
+            let response = ui
+                .interact(
+                    image,
+                    ui.make_persistent_id("loupe-position"),
+                    egui::Sense::click_and_drag(),
+                )
+                .on_hover_cursor(egui::CursorIcon::Crosshair)
+                .on_hover_text("Click or drag to inspect detail at 1:1");
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, true, "Position loupe")
+            });
+            if response.clicked() || response.dragged() || response.drag_stopped() {
+                let point = response.interact_pointer_pos().unwrap_or(image.center());
+                cx.ui.loupe.set(crate::app::Zoom::OneToOne);
+                cx.ui.loupe.pan = (image.center() - point) / image.size();
+            }
+        }
         if let Some(region) = cx.ui.loupe_region {
             let seen = Rect::from_min_max(
                 image.lerp_inside(region.min.to_vec2()),

@@ -2,6 +2,15 @@
 
 One entry per version, newest first. Versions through 0.2.10 belong to the previous app and are in git history before commit `94bd2cf`.
 
+## 0.3.3 — 2026-12-11
+
+Check sharpness and cull a sequence without leaving the Library. Existing catalogs and sidecars open unchanged.
+
+- **Loupe.** Press E and click a detail. At 1:1, one pixel of the edited photo fills one physical screen pixel. The status line shows the output dimensions when the detail is ready and tells you when full resolution is unavailable. Click or drag in the Navigator to move the focus point.
+- **Auto Advance.** Turn it on in the Grid or Loupe toolbar to move on after a rating, flag or colour label. Shift with P, X, U or 0–9 reverses that choice for one press. The last frame stays put and batch marks in Grid keep the selection. The setting starts off each time you open Photo.
+- **Previews.** When another app replaces a photo, the thumbnail and Fit view now refresh after Photo detects the change, even if its edits stayed the same.
+- **Crop.** P and U now change the flag while the crop tool is open. X still swaps the crop orientation.
+
 ## 0.3.2 — 2026-11-25
 
 The Develop module and export: Photo now edits photos and writes finished files. A catalog made by 0.3.1 opens as it is; nothing is migrated. Run `cargo run --release` from a checkout, or `cargo run --release -- path/to/photo` to start with one photo imported and open.

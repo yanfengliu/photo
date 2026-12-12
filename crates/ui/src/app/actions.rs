@@ -5,10 +5,10 @@
 
 use std::path::PathBuf;
 
-use photo_core::meta::{CollectionId, ColorLabel, Flag, KeywordId, PhotoId, Rating};
+use photo_core::meta::{CollectionId, KeywordId, PhotoId};
 use photo_engine::{
-    Engine, EngineError, ExportSettings, Filter, ImportRequest, Movement, SmartRules, Sort, Source,
-    Target, TaskId, TextField,
+    Engine, EngineError, ExportSettings, Filter, ImportRequest, Mark, Movement, SmartRules, Sort,
+    Source, Target, TaskId, TextField,
 };
 
 use super::develop::actions::DevelopAction;
@@ -32,12 +32,13 @@ pub(crate) enum Action {
     SetSource(Source),
     SetFilter(Filter),
     SetSort(Sort),
-    SetRating(Target, Rating),
+    Mark {
+        target: Target,
+        mark: Mark,
+        advance: bool,
+    },
     IncreaseRating(Target),
     DecreaseRating(Target),
-    SetFlag(Target, Flag),
-    SetLabel(Target, ColorLabel),
-    ToggleLabel(Target, ColorLabel),
     ToggleQuickCollection(Target),
     RotateLeft(Target),
     RotateRight(Target),
@@ -104,12 +105,13 @@ impl Action {
             Self::SetSource(source) => engine.set_source(source)?,
             Self::SetFilter(filter) => engine.set_filter(filter)?,
             Self::SetSort(sort) => engine.set_sort(sort)?,
-            Self::SetRating(target, rating) => engine.set_rating(target, rating)?,
+            Self::Mark {
+                target,
+                mark,
+                advance,
+            } => engine.mark(target, mark, advance)?,
             Self::IncreaseRating(target) => engine.increase_rating(target)?,
             Self::DecreaseRating(target) => engine.decrease_rating(target)?,
-            Self::SetFlag(target, flag) => engine.set_flag(target, flag)?,
-            Self::SetLabel(target, label) => engine.set_label(target, label)?,
-            Self::ToggleLabel(target, label) => engine.toggle_label(target, label)?,
             Self::ToggleQuickCollection(target) => engine.toggle_quick_collection(target)?,
             Self::RotateLeft(target) => engine.rotate_left(target)?,
             Self::RotateRight(target) => engine.rotate_right(target)?,
@@ -195,11 +197,20 @@ impl Action {
             Self::SetSource(_) => "Could not show that source",
             Self::SetFilter(_) => "Could not filter the photos",
             Self::SetSort(_) => "Could not sort the photos",
-            Self::SetRating(..) | Self::IncreaseRating(_) | Self::DecreaseRating(_) => {
-                "Could not change the rating"
+            Self::Mark {
+                mark: Mark::Rating(_),
+                ..
             }
-            Self::SetFlag(..) => "Could not change the flag",
-            Self::SetLabel(..) | Self::ToggleLabel(..) => "Could not change the colour label",
+            | Self::IncreaseRating(_)
+            | Self::DecreaseRating(_) => "Could not change the rating",
+            Self::Mark {
+                mark: Mark::Flag(_),
+                ..
+            } => "Could not change the flag",
+            Self::Mark {
+                mark: Mark::Label(_) | Mark::ToggleLabel(_),
+                ..
+            } => "Could not change the colour label",
             Self::ToggleQuickCollection(_) => "Could not change the quick collection",
             Self::RotateLeft(_) | Self::RotateRight(_) => "Could not rotate",
             Self::CreateVirtualCopies(_) => "Could not make a virtual copy",

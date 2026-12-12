@@ -1,7 +1,7 @@
 //! Textures of the previews on screen.
 //!
-//! A texture is valid for exactly one photo, preview size, develop version
-//! and origin. The cache keeps one per photo and size: when the engine has
+//! A texture is valid for exactly one preview image, even if a replacement
+//! has the same develop version and origin. When the engine has
 //! other pixels (a newer version, or the render of a RAW photo after the
 //! camera preview it showed while rendering), they replace the old texture,
 //! and until they do the old one is still shown, so an edit never blanks a
@@ -16,8 +16,10 @@
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Weak};
 
 use egui::{ColorImage, TextureHandle, TextureId, TextureOptions, Vec2, vec2};
+use photo_core::image::Rgba8Image;
 use photo_core::meta::PhotoId;
 use photo_engine::{Engine, Preview, PreviewOrigin, PreviewSize, PreviewState};
 
@@ -46,6 +48,7 @@ struct Slot {
     /// Where the pixels came from: a RAW photo's camera preview is shown
     /// under the same version while its render is made.
     origin: PreviewOrigin,
+    source: Weak<Rgba8Image>,
     handle: TextureHandle,
     pixels: Vec2,
     bytes: usize,
@@ -55,7 +58,8 @@ struct Slot {
 impl Slot {
     /// Whether the slot shows exactly `preview`'s pixels.
     fn holds(&self, preview: &Preview) -> bool {
-        preview.version() == self.version && preview.origin() == self.origin
+        // An external file replacement leaves both version and origin intact.
+        self.source.as_ptr() == Arc::as_ptr(preview.image())
     }
 
     fn shown(&self) -> Shown {
@@ -124,6 +128,8 @@ pub(crate) struct Textures {
     thumbnails: Shelf<PhotoId>,
     standard: Shelf<PhotoId>,
     candidates: Shelf<PathBuf>,
+    /// One native-resolution Library tile, uploaded once per render.
+    loupe: Option<(Weak<Rgba8Image>, TextureHandle)>,
     frame: u64,
     uploaded: usize,
     deferred: bool,
@@ -135,6 +141,7 @@ impl Default for Textures {
             thumbnails: Shelf::new(THUMBNAIL_MEMORY),
             standard: Shelf::new(STANDARD_MEMORY),
             candidates: Shelf::new(CANDIDATE_MEMORY),
+            loupe: None,
             frame: 0,
             uploaded: 0,
             deferred: false,
@@ -236,6 +243,25 @@ impl Textures {
         Some(shown)
     }
 
+    /// A new tile needs an upload even for the same edit, after a pan.
+    pub(crate) fn loupe(&mut self, ctx: &egui::Context, image: &Arc<Rgba8Image>) -> TextureId {
+        if let Some((held, handle)) = &self.loupe
+            && held.as_ptr() == Arc::as_ptr(image)
+        {
+            return handle.id();
+        }
+        let size = [image.width as usize, image.height as usize];
+        let color = ColorImage::from_rgba_premultiplied(size, &image.pixels);
+        let handle = ctx.load_texture("loupe-detail", color, TextureOptions::NEAREST);
+        let id = handle.id();
+        self.loupe = Some((Arc::downgrade(image), handle));
+        id
+    }
+
+    pub(crate) fn clear_loupe(&mut self) {
+        self.loupe = None;
+    }
+
     /// Forget the import candidates' textures (the import dialog closed).
     pub(crate) fn clear_candidates(&mut self) {
         self.candidates.clear();
@@ -264,6 +290,7 @@ fn upload(ctx: &egui::Context, name: &str, preview: &Preview, frame: u64) -> Opt
     Some(Slot {
         version: preview.version(),
         origin: preview.origin(),
+        source: Arc::downgrade(image),
         handle,
         pixels: vec2(width as f32, height as f32),
         bytes: expected,
@@ -281,11 +308,47 @@ mod tests {
         Slot {
             version: 1,
             origin: PreviewOrigin::Rendered,
+            source: Weak::new(),
             handle: ctx.load_texture("test", image, TextureOptions::LINEAR),
             pixels: vec2(1.0, 1.0),
             bytes,
             used,
         }
+    }
+
+    #[test]
+    fn when_the_source_changes_fit_must_follow_the_new_pixels_even_without_an_edit() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = crate::AppOptions {
+            catalog_path: dir.path().join("Test.photocat"),
+            previews_dir: dir.path().join("Test.previews"),
+            export_dir: dir.path().join("exports"),
+        };
+        let timeout = std::time::Duration::from_secs(30);
+        let ctx = egui::Context::default();
+        let mut textures = Textures::default();
+        // Keep the GPU cache but reopen the catalog to force a disk check
+        // without sleeping for the in-memory preview's recheck interval.
+        let mut show = |w, h| {
+            let path = photo_testkit::write_png8(dir.path(), "focus.png", w, h);
+            let mut engine = options.open_engine().unwrap();
+            let id = crate::open_in_engine(&mut engine, &path, timeout)
+                .unwrap()
+                .photo;
+            engine.standard_preview(id);
+            assert!(engine.wait_idle(timeout));
+            let size = PreviewSize::Standard;
+            let first = textures.photo(&ctx, &mut engine, id, size).unwrap();
+            let again = textures.photo(&ctx, &mut engine, id, size).unwrap();
+            assert_eq!(again.id, first.id, "only upload each preview once");
+            (id, textures.shown(id, size), first)
+        };
+        let (id, edit, before) = show(160, 80);
+        let (reopened, same_edit, after) = show(80, 160);
+        assert_eq!((id, edit), (reopened, same_edit));
+        assert_eq!(before.pixels, vec2(160.0, 80.0));
+        assert_eq!(after.pixels, vec2(80.0, 160.0));
+        assert_ne!(before.id, after.id);
     }
 
     #[test]
