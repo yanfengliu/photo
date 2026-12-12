@@ -14,6 +14,7 @@ use photo_core::develop::{
 use photo_core::geom::Point;
 
 use distortion::Distortion;
+pub use distortion::estimate_distortion;
 use matrix::{IDENTITY, Mat3, apply, invert, mul, scaled};
 
 /// Smallest homogeneous `w` still treated as in front of the virtual camera,

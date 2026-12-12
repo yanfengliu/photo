@@ -139,6 +139,29 @@ fn line(amount: f32) -> [Point; 3] {
 }
 
 #[test]
+fn camera_estimate_cannot_change_a_raw_without_a_supported_measurement() -> TestResult {
+    let (_dir, files) = scene_files();
+    let studio = Studio::new();
+    let mut app = studio.app_with(files);
+    develop(&mut app, "scene.dng")?;
+    let original = settings(&app);
+    let count = history(&app).len();
+    open_panel(&mut app, "Lens Corrections")?;
+    let estimate = "Use camera distortion estimate";
+    assert!(app.control(Role::Button, estimate)?.disabled);
+    assert!(!app.control(Role::Slider, "Lens Distortion")?.disabled);
+    app.click(Role::Button, "Guide distortion")?;
+    settle(&mut app)?;
+    assert!(app.control(Role::Button, estimate)?.disabled);
+    assert!(!app.control(Role::Slider, "Guide Distortion")?.disabled);
+    app.press_key(Key::Escape, Modifiers::NONE)?;
+    settle(&mut app)?;
+    assert_eq!(history(&app).len(), count);
+    assert_eq!(settings(&app), original);
+    Ok(())
+}
+
+#[test]
 fn fit_a_bowed_edge_then_remove_empty_borders_in_one_undoable_step() -> TestResult {
     let (_dir, files) = scene_files();
     let studio = Studio::new();
@@ -170,12 +193,15 @@ fn fit_a_bowed_edge_then_remove_empty_borders_in_one_undoable_step() -> TestResu
     assert!((left.y - middle.y).abs() < 0.5 && (right.y - middle.y).abs() < 0.5);
     assert_eq!(history(&app).len(), count);
     assert!(session(&app).is_editing());
+    let message = "Trim edges to remove stretched borders.";
+    assert!(crate::shows(&app, message));
     app.click(Role::Button, "Trim edges")?;
     settle(&mut app)?;
     let trimmed = settings(&app);
     let rect = trimmed.crop.rect.ok_or("trimmed")?;
     assert!(rect.width < 1.0 && rect.width > 0.7 && (rect.width - rect.height).abs() < 0.0001);
     assert!(app.control(Role::Button, "Trim edges")?.disabled);
+    assert!(!crate::shows(&app, message));
     app.click(Role::Button, "Done")?;
     settle(&mut app)?;
     assert_eq!(history(&app).len(), count + 1);

@@ -1,9 +1,9 @@
 //! Guided distortion. Pins stay attached to source pixels as the user
 //! adjusts the lens, zooms or trims the frame. Nothing changes until the
-//! user requests a fit or moves the slider, and Escape drops the draft.
+//! user applies an estimate, fits a line or moves the slider. Escape drops the draft.
 
 use egui::{Button, Color32, CursorIcon, Painter, Pos2, Response, RichText, Stroke, Ui, Vec2};
-use photo_core::develop::Adj;
+use photo_core::develop::{Adj, DevelopSettings};
 use photo_core::geom::Point;
 
 use super::{crop::Frame, edit};
@@ -11,7 +11,7 @@ use crate::app::Cx;
 use crate::app::actions::Action;
 use crate::app::develop::actions::DevelopAction;
 use crate::app::develop::canvas::map::CanvasMap;
-use crate::app::develop::right::Editing;
+use crate::app::develop::right::{Editing, caption};
 use crate::theme::{palette, space};
 use crate::widgets::AdjSlider;
 
@@ -57,26 +57,91 @@ impl Guide {
     }
 }
 
+fn apply(cx: &mut Cx<'_>, next: DevelopSettings, guided: bool) {
+    if guided {
+        edit(cx, next);
+    } else {
+        cx.act(Action::Develop(DevelopAction::Apply(Box::new(next))));
+    }
+}
+
+/// Copy the suggested amount once. The manual slider still owns the value.
+pub(crate) fn camera_button(ui: &mut Ui, cx: &mut Cx<'_>, editing: &Editing, guided: bool) {
+    if editing.kind != photo_core::meta::FileKind::Raw {
+        return;
+    }
+    let estimate = cx
+        .engine
+        .develop()
+        .and_then(|session| session.camera_distortion());
+    let label = match estimate {
+        Some(value) => format!("Camera estimate {value:+.0}"),
+        None => "Camera estimate".to_owned(),
+    };
+    let enabled = estimate.is_some_and(|value| value != editing.settings.lens.distortion);
+    let reason = if !editing.editable() {
+        "This photo is read only"
+    } else if !editing.decoded {
+        "Waiting for the RAW image"
+    } else if estimate.is_some() {
+        "The slider already matches the camera estimate"
+    } else {
+        "No reliable estimate for this photo. Use the slider or mark a straight edge."
+    };
+    if ui
+        .add_enabled(enabled && editing.editable(), Button::new(label).small())
+        .accessible_name("Use camera distortion estimate")
+        .on_hover_text(
+            "Set Distortion from this RAW’s lens data. Check the grid and fine-tune the slider.",
+        )
+        .on_disabled_hover_text(reason)
+        .clicked()
+        && let Some(value) = estimate
+    {
+        let mut next = editing.settings.clone();
+        next.lens.distortion = value;
+        apply(cx, next, guided);
+    }
+}
+
 /// A manual or guided adjustment to the distortion stages can leave
 /// repeated edge pixels. Trim only when asked. In the tool this joins the
 /// fit in the same draft, otherwise it's an ordinary one-step crop.
-pub(crate) fn trim_button(ui: &mut Ui, cx: &mut Cx<'_>, editing: &Editing, guided: bool) {
+pub(crate) fn trim_row(ui: &mut Ui, cx: &mut Cx<'_>, editing: &Editing, guided: bool) {
     let trim = Frame::of(cx, &editing.settings)
         .and_then(|frame| frame.geometry.trimmed_crop(&editing.settings.crop));
-    let button = ui
-        .add_enabled(trim.is_some(), Button::new("Trim edges").small())
-        .on_hover_text("Crop away extended borders, keeping the current centre and aspect ratio")
-        .on_disabled_hover_text("No smaller crop is needed or possible around this centre");
-    if button.clicked()
-        && let Some(rect) = trim
-    {
+    let clicked = ui
+        .horizontal(|ui| {
+            if !guided {
+                ui.checkbox(&mut cx.ui.develop.tools.lens_grid, "Show grid");
+            }
+            let button = ui
+                .add_enabled(trim.is_some(), Button::new("Trim edges").small())
+                .on_hover_text(
+                    "Crop away extended borders, keeping the current centre and aspect ratio",
+                )
+                .on_disabled_hover_text("No smaller crop is needed or possible around this centre");
+            if guided && let Some((w, h)) = cx.engine.develop().and_then(|s| s.output_size()) {
+                ui.label(
+                    RichText::new(format!("{w} × {h}"))
+                        .small()
+                        .color(palette::TEXT_DIM),
+                );
+            }
+            button.clicked()
+        })
+        .inner;
+    if trim.is_some() {
+        ui.label(
+            RichText::new("Trim edges to remove stretched borders.")
+                .small()
+                .color(palette::WARNING),
+        );
+    }
+    if clicked && let Some(rect) = trim {
         let mut next = editing.settings.clone();
         next.crop.rect = Some(rect);
-        if guided {
-            edit(cx, next);
-        } else {
-            cx.act(Action::Develop(DevelopAction::Apply(Box::new(next))));
-        }
+        apply(cx, next, guided);
     }
 }
 
@@ -135,6 +200,9 @@ pub(super) fn panel(ui: &mut Ui, cx: &mut Cx<'_>, editing: &Editing) {
         }
     });
     ui.add_space(space::MD);
+    if editing.kind == photo_core::meta::FileKind::Raw {
+        caption(ui, "Distortion", |ui| camera_button(ui, cx, editing, true));
+    }
     let adj = Adj::LensDistortion;
     let slider = AdjSlider::new(adj.spec(), &mut value, adj.default_for(editing.kind))
         .name_prefix("Guide")
@@ -144,16 +212,7 @@ pub(super) fn panel(ui: &mut Ui, cx: &mut Cx<'_>, editing: &Editing) {
         next.lens.distortion = value;
         edit(cx, next);
     }
-    ui.horizontal(|ui| {
-        trim_button(ui, cx, editing, true);
-        if let Some((w, h)) = cx.engine.develop().and_then(|s| s.output_size()) {
-            ui.label(
-                RichText::new(format!("{w} × {h}"))
-                    .small()
-                    .color(palette::TEXT_DIM),
-            );
-        }
-    });
+    trim_row(ui, cx, editing, true);
 }
 
 fn source_at(map: &CanvasMap, pos: Pos2) -> Option<Point> {

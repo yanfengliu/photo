@@ -21,6 +21,72 @@
 /// `|a|` at `distortion = +-100`.
 const MAX_COEFFICIENT: f64 = 0.25;
 
+/// Approximate camera-measured radial scales with the same single slider
+/// used by the guide and the renderer. The scale at radius r tells us which
+/// source point to read in a corrected image. Central zoom alone doesn't
+/// bend lines. Fit the variation in scale, allowing a different overall
+/// zoom because the slider holds the corners fixed.
+///
+/// Measurements are at r = (i + 0.5) / (n - 1) in half-diagonal units.
+/// Return no recommendation for weak or inconsistent measurements.
+pub fn estimate_distortion(gains: &[f32]) -> Option<f32> {
+    let n = gains.len();
+    if !(3..=32).contains(&n) {
+        return None;
+    }
+    let radius_squared = |i| ((i as f64 + 0.5) / (n - 1) as f64).powi(2);
+    let mut x_mean = 0.0;
+    let mut y_mean = 0.0;
+    for (i, &gain) in gains.iter().enumerate() {
+        if !(0.75..=1.25).contains(&gain) {
+            return None;
+        }
+        // Reject a fold of r * gain(r) anywhere between samples. On a
+        // decreasing segment its derivative is smallest at the right end.
+        if i > 0 && gain + (i as f32 + 0.5) * (gain - gains[i - 1]) <= 0.0 {
+            return None;
+        }
+        x_mean += radius_squared(i);
+        y_mean += f64::from(gain);
+    }
+    x_mean /= n as f64;
+    y_mean /= n as f64;
+
+    // Least-squares fit of B + C*r² to the measured radial gain.
+    let (mut xx, mut xy, mut yy) = (0.0, 0.0, 0.0);
+    for (i, &gain) in gains.iter().enumerate() {
+        let x = radius_squared(i) - x_mean;
+        let y = f64::from(gain) - y_mean;
+        xx += x * x;
+        xy += x * y;
+        yy += y * y;
+    }
+    let slope = xy / xx;
+    let intercept = y_mean - slope * x_mean;
+
+    // For overall zoom z, the existing slider projects at radius z*r.
+    // B = z*(1+a) and C = -a*z³. In the slider range C is monotone in a
+    // at fixed B. Pick the closest available whole step without clipping.
+    let predicted_slope = |amount: i32| {
+        let a = MAX_COEFFICIENT * f64::from(amount) / 100.0;
+        -a * (intercept / (1.0 + a)).powi(3)
+    };
+    if intercept <= 0.0 || !(predicted_slope(100)..=predicted_slope(-100)).contains(&slope) {
+        return None;
+    }
+    let error = |amount| (predicted_slope(amount) - slope).abs();
+    let best = (-100..=100).min_by(|&a, &b| error(a).total_cmp(&error(b)))?;
+    let fitted = predicted_slope(best);
+    let residual: f64 = gains
+        .iter()
+        .enumerate()
+        .map(|(i, &gain)| (f64::from(gain) - intercept - fitted * radius_squared(i)).powi(2))
+        .sum();
+    // Require the rounded setting to remove at least 60% of RMS gain
+    // variation. In particular skip wavy curves with a turn near the edge.
+    (best != 0 && residual <= 0.4 * 0.4 * yy).then_some(best as f32)
+}
+
 /// The radial map between the corrected frame and the source.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Distortion {

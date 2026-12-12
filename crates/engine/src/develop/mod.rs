@@ -296,6 +296,12 @@ impl DevelopSession {
         }
     }
 
+    /// Optional starting value for the manual Distortion slider. The full
+    /// decode supplies the measurements. A preview cannot suggest a value.
+    pub fn camera_distortion(&self) -> Option<f32> {
+        self.source.as_ref()?.analysis().camera_distortion()
+    }
+
     /// The full-resolution size of the photo as cropped and turned: what
     /// every view, overlay and export of it agrees on. `None` until decoded.
     pub fn output_size(&self) -> Option<(u32, u32)> {

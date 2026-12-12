@@ -91,12 +91,10 @@ pub(super) fn lens(ui: &mut Ui, cx: &mut Cx<'_>, editing: &Editing) {
             {
                 tools::press(cx, ToolKey::Lens);
             }
+            tools::lens::camera_button(ui, cx, editing, false);
         });
         slider(ui, cx, editing, Adj::LensDistortion, Some("Lens"));
-        ui.horizontal(|ui| {
-            ui.checkbox(&mut cx.ui.develop.tools.lens_grid, "Show grid");
-            tools::lens::trim_button(ui, cx, editing, false);
-        });
+        tools::lens::trim_row(ui, cx, editing, false);
     }
     heading(ui, "Vignetting");
     slider(ui, cx, editing, Adj::LensVignetting, Some("Lens"));

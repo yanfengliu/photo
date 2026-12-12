@@ -2,6 +2,10 @@
 
 One entry per version, newest first. Versions through 0.2.10 belong to the previous app and are in git history before commit `94bd2cf`.
 
+## 0.3.9 — 2026-12-12
+
+In **Lens Corrections** or **Guide…**, click **Camera estimate** to try a Distortion value from the Sony ARW’s own lens measurements. Opening a photo leaves the correction alone. Photo offers a value only when the manual slider is a close fit. You can adjust the result, trim stretched edges and undo. The slider value travels with your existing edits.
+
 ## 0.3.8 — 2026-12-12
 
 A custom white balance on a Sony A7R V Medium or Small ARW could turn grass pink. Temperature, Tint and the eyedropper now account for the balance the camera has already applied. As Shot keeps its previous appearance. Check any custom values you chose to compensate for the cast, including those from XMP. If usable capture levels are missing, Photo uses daylight as the starting point for these controls.

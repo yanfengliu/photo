@@ -36,6 +36,7 @@ pub struct Analysis {
     reduction: SourceImage,
     haze: Vec<u32>,
     auto_white_balance: WhiteBalance,
+    camera_distortion: Option<f32>,
 }
 
 impl Analysis {
@@ -52,13 +53,20 @@ impl Analysis {
                 .map(|v| (v.clamp(0.0, 1.0) * f32::from(SourceImage::WHITE)).round() as u16)
                 .collect(),
             color: pyramid.level(0).color,
+            distortion_gains: pyramid.level(0).distortion_gains.clone(),
         };
         let haze = haze_pixels(&reduction);
         let auto_white_balance = grey_world(&reduction);
+        let camera_distortion = reduction
+            .distortion_gains
+            .as_deref()
+            .filter(|_| reduction.color.is_camera())
+            .and_then(photo_imaging::geometry::estimate_distortion);
         Self {
             reduction,
             haze,
             auto_white_balance,
+            camera_distortion,
         }
     }
 
@@ -66,6 +74,11 @@ impl Analysis {
     /// [`REDUCTION_EDGE`], area-averaged from the pyramid.
     pub fn reduction(&self) -> &SourceImage {
         &self.reduction
+    }
+
+    /// Distortion setting suggested by the camera measurements, if one fits.
+    pub fn camera_distortion(&self) -> Option<f32> {
+        self.camera_distortion
     }
 
     /// The grey-world white balance estimate (see

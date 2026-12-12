@@ -106,12 +106,7 @@ pub(crate) fn decode(path: &Path) -> Result<Decoded, DecodeError> {
 
     let samples = raw.cpp;
     let mut image = develop::develop(raw, orientation, baseline_exposure)?;
-    sony::account_for_balance(
-        decoder.format_hint(),
-        samples,
-        &mut image.color,
-        source.buf(),
-    );
+    sony::apply_metadata(decoder.format_hint(), samples, &mut image, source.buf());
     let metadata = meta::photo_metadata(image.width, image.height, &names, facts.as_ref(), path);
     Ok(Decoded { image, metadata })
 }

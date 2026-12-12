@@ -205,6 +205,7 @@ fn heal(image: &SourceImage, frame: Frame, spots: &[Spot]) -> SourceImage {
         height: image.height,
         pixels,
         color: image.color,
+        distortion_gains: image.distortion_gains.clone(),
     };
     for stamp in spots.iter().filter_map(|spot| Stamp::new(spot, frame)) {
         apply(&mut out, &stamp);

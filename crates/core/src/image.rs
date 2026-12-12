@@ -15,6 +15,11 @@ pub struct SourceImage {
     pub height: u32,
     pub pixels: Vec<u16>,
     pub color: SourceColor,
+    /// Optional measured radial scales from a RAW, for a suggested manual
+    /// lens correction. Samples are at (i + 0.5) / (n - 1) half-diagonals.
+    /// Source coordinate = corrected coordinate times scale, relative to
+    /// the optical centre. These measurements never change pixels directly.
+    pub distortion_gains: Option<Box<[f32]>>,
 }
 
 impl SourceImage {
@@ -32,6 +37,7 @@ impl SourceImage {
             height,
             pixels,
             color,
+            distortion_gains: None,
         })
     }
 

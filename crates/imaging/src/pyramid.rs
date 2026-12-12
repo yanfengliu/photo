@@ -135,6 +135,7 @@ fn halve(source: &SourceImage) -> SourceImage {
         height: height as u32,
         pixels,
         color: source.color,
+        distortion_gains: source.distortion_gains.clone(),
     }
 }
 
