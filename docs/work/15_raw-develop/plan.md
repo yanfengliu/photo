@@ -1,6 +1,6 @@
 # Edit RAW tone and colour, correct the lens and reduce noise
 
-Status: active
+Status: complete
 Owner: Codex
 Created: 2026-12-12
 Updated: 2026-12-12
@@ -32,8 +32,18 @@ Use the current radial mapping both to measure a bowed line and to render a corr
 
 ## Outcome
 
-Open Photo, saved Brilliance, guided distortion, trim and Auto Denoise are integrated in 0.3.4. Focused checks pass, including opening a RAW twice without importing it again, an older catalog with all four stored copies of an edit, XMP, undo and redo, single and batch adjustments, and a reopened 16-bit TIFF export equal to the Develop render. A first Brilliance tuning lowered texture contrast at middle grey. Giving the shifts zero slope there restored contrast and passed the pattern test.
+Photo 0.3.4 opens a RAW in place, saves Brilliance as an independent setting, fits distortion to a line, trims extended edges and measures noise per photo. See [Editing a RAW photo](../../../README.md#editing-a-raw-photo). A zero Brilliance setting preserves old renders. The first tuning lowered texture contrast at middle grey. Giving the shifts zero slope there restored contrast and passed the pattern test.
 
-The 0.3.3 baselines cover a synthetic Bayer DNG and [public Sony ILCE-7RM5 samples](https://raw.pixls.us/) 6232, 6233 and 6235. All three Sony files identify an FE 50mm F1.2 GM. Their camera data cannot validate a different lens. Lensfun lists distortion data for the three requested zooms, but a calibrated profile needs more information than the current manual slider stores. The present implementation fits the photographer's own straight edge and stores the resulting manual setting. Saving a selected calibration with the focal length needs separate approval.
+The author ran all four gates on macOS with 1,928 tests passed and ten optional checks ignored. Checks cover an older catalog with all four stored copies of an edit, XMP, undo and redo, single and batch adjustments, and an exported 16-bit TIFF equal to the full 16-bit Develop render. [Round 0](reviews/0_implementation.md) identified three stale-data and close cases. Four new tests reproduced the problems before the repairs. [Round 1](reviews/1_implementation.md) verified all three repairs at `11bc8a083574d3ef76e0db02d27b2ea7606c9479`.
 
-Workspace gates, release verification, independent review and delivery are pending.
+### Desktop verification
+
+The Metal harness used disposable catalogs. [Public Sony ILCE-7RM5 samples](https://raw.pixls.us/) 6231, 6232 and 6235 produced 9504 × 6336 pixels. Medium file 6233 produced 6240 × 4160. The 0.3.3 and 0.3.4 PNGs at 1600 × 1067 of sample 6235 matched exactly with defaults and with eight Basic adjustments. Adding Brilliance +52 raised the fifth luma percentile from 31.71 to 38.94 and lowered the 95th from 189.62 to 185.16.
+
+The desktop exported the edited uncompressed ARW to a full-size sRGB JPEG and 16-bit sRGB TIFF and reopened the TIFF. The harness comparison command hit its memory limit directly loading the large TIFF. A separate bounded TIFF read compared all 180,652,032 RGB samples with the full Develop PNG. Every channel agreed to within one 8-bit level. The original RAW files retained their SHA-256 hashes.
+
+On a synthetic Bayer DNG with known noise, Auto Denoise chose 12 luminance and 47 colour. In the dark flat patch the luma standard deviation fell from 4.65 to 2.09 and the red-minus-blue deviation fell from 12.27 to 2.42. Fine-line contrast retained 46.56 of 54.41 levels. Those measurements describe that fixture. Real noise varies with the sensor and scene.
+
+Three guide points recovered +62 on a synthetic distortion chart generated with the app's radial model. Fit and Trim together made one step. Undo and redo reproduced the starting and cropped renders exactly. Further synthetic charts used [the Lensfun PTLens model](https://lensfun.github.io/manual/latest/group__Lens.html) with the public [Tamron](https://github.com/lensfun/lensfun/blob/master/data/db/mil-tamron.xml) and [Sigma](https://github.com/lensfun/lensfun/blob/master/data/db/mil-sigma.xml) coefficients at both ends of each zoom. The variation in the height of the marked line fell in all six tests. Near the corners some curvature remained, especially at 14 mm.
+
+The Sony files all identify a 50 mm FE GM. No original captured with the three named zooms was available. The guide saves a manual correction. Calibrated profiles and their focal lengths are outside this change and would need separate approval to save.
