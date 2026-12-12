@@ -8,6 +8,7 @@
 
 mod files;
 mod record;
+mod reopen;
 mod run;
 mod scan;
 mod walk;

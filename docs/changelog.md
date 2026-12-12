@@ -2,6 +2,10 @@
 
 One entry per version, newest first. Versions through 0.2.10 belong to the previous app and are in git history before commit `94bd2cf`.
 
+## 0.3.5 — 2026-12-11
+
+When a file changes on disk, open it again to update its camera details on the original and every virtual copy. This keeps Library filters and exports in step with the new file, including when the new image has no GPS data. Ratings, captions, keywords, edit history and sidecars stay intact. The check can be cancelled.
+
 ## 0.3.4 — 2026-12-11
 
 Open a RAW file directly in Develop. Drop one file, click **Open…**, or press **⌘O** on macOS or **Ctrl+O** on Windows. The original stays in its folder. Opening the same path again restores the catalog edit.

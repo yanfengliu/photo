@@ -155,7 +155,14 @@ impl Engine {
     /// A changed or restored file was explicitly reopened. Don't let its
     /// old preview or a cached failure hide the new image while it loads.
     pub(crate) fn discard_source_previews(&mut self, photo: PhotoId) {
+        // A late result (even one already waiting for poll) can carry
+        // the same edit version as the replacement. Forget its report
+        // as well as its pixels.
+        self.missing.retain(|(id, _)| *id != photo);
         for size in PreviewSize::ALL {
+            if let Some((_, request)) = self.previews.in_flight.remove(&(photo, size)) {
+                request.cancel();
+            }
             self.discard_preview(photo, size);
             self.previews.failed.remove(&(photo, size));
         }

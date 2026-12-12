@@ -15,7 +15,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use photo_core::meta::PhotoId;
-use photo_engine::{Engine, Filter, ImportMode, ImportRequest, ImportSummary, Source, TaskId};
+use photo_engine::{
+    Engine, Filter, ImportMode, ImportRequest, ImportSummary, Source, TaskId, TaskKind, TaskState,
+};
 
 use super::PhotoApp;
 use super::state::{Module, View};
@@ -94,11 +96,12 @@ pub fn open_in_engine(
         if !engine.wait_idle(timeout) {
             return Err(OpenError::Timeout(path));
         }
-        let summary = summary(engine, task)?;
-        if let Some(issue) = summary.errors.first() {
-            return Err(cannot("import", &path, &issue.message));
+        if let Some(summary) = summary(engine, task)? {
+            if let Some(issue) = summary.errors.first() {
+                return Err(cannot("import", &path, &issue.message));
+            }
+            imported = !summary.imported.is_empty();
         }
-        imported = !summary.imported.is_empty();
     }
     select(engine, path, imported)
 }
@@ -142,15 +145,16 @@ fn cannot(what: &str, path: &Path, error: impl fmt::Display) -> OpenError {
     OpenError::Failed(format!("cannot {what} {}: {error}", path.display()))
 }
 
-/// Only new originals need a job. Opening a hidden photo must leave
+/// Only new originals need an import. Rechecking file details must leave
 /// Previous Import and the existing edit alone.
 fn start(engine: &mut Engine, path: &Path) -> Result<Option<TaskId>, OpenError> {
-    if engine
+    if let Some(photo) = engine
         .original_at_path(path)
         .map_err(|error| cannot("find", path, error))?
-        .is_some()
     {
-        return Ok(None);
+        return engine
+            .check_open_file(photo)
+            .map_err(|error| cannot("check", path, error));
     }
     let request = ImportRequest {
         files: vec![path.to_path_buf()],
@@ -165,9 +169,21 @@ fn start(engine: &mut Engine, path: &Path) -> Result<Option<TaskId>, OpenError> 
         .map_err(|error| cannot("import", path, error))
 }
 
-fn summary(engine: &Engine, task: TaskId) -> Result<&ImportSummary, OpenError> {
+/// A successful recheck did not import a file. Keep the import summary
+/// for new originals so the desktop can surface sidecar warnings.
+fn summary(engine: &Engine, task: TaskId) -> Result<Option<&ImportSummary>, OpenError> {
+    if let Some(info) = engine.task(task)
+        && info.kind == TaskKind::ReadMetadata
+    {
+        return match &info.state {
+            TaskState::Finished => Ok(None),
+            TaskState::Failed(message) => Err(OpenError::Failed(message.clone())),
+            _ => Err(OpenError::Failed("The file check did not finish".into())),
+        };
+    }
     engine
         .import_summary(task)
+        .map(Some)
         .ok_or_else(|| OpenError::Failed("the import left no summary".to_owned()))
 }
 

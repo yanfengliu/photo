@@ -1,5 +1,6 @@
 //! Open one original directly in Develop, through the desktop UI.
 
+mod file_details;
 mod reopen;
 
 use std::path::{Path, PathBuf};

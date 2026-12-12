@@ -2,6 +2,7 @@
 
 mod attributes;
 mod copies;
+mod file;
 mod insert;
 
 use std::collections::HashMap;

@@ -27,7 +27,7 @@ pub enum TaskKind {
     Import,
     /// Writing XMP sidecars.
     SaveMetadata,
-    /// Reading XMP sidecars back into the catalog.
+    /// Reading file details or XMP sidecars into the catalog.
     ReadMetadata,
     /// Measuring automatic Quick Develop settings on the selection.
     AutoDevelop,

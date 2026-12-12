@@ -95,8 +95,8 @@ impl PhotoApp {
         if let Some(task) = request.task()
             && self
                 .engine
-                .import_summary(task)
-                .is_some_and(|summary| !summary.finished)
+                .task(task)
+                .is_some_and(|note| note.state == TaskState::Running)
         {
             if ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
                 self.actions.push(Action::CancelTask(task));
@@ -120,12 +120,16 @@ impl PhotoApp {
     fn advance_open(&mut self, request: Request) -> Result<(), OpenError> {
         let (path, imported) = match request {
             Request::Adding { path, task } => {
-                let summary = summary(&self.engine, task)?;
-                if summary.cancelled {
+                if self
+                    .engine
+                    .task(task)
+                    .is_some_and(|info| info.state == TaskState::Cancelled)
+                {
                     return Ok(());
                 }
-                let imported = !summary.imported.is_empty();
-                if let Some(issue) = summary.errors.first() {
+                let summary = summary(&self.engine, task)?;
+                let imported = summary.is_some_and(|s| !s.imported.is_empty());
+                if let Some(issue) = summary.and_then(|s| s.errors.first()) {
                     if !imported {
                         return Err(cannot("import", &path, &issue.message));
                     }

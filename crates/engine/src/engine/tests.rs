@@ -10,6 +10,7 @@ mod imports;
 mod loading;
 mod quick;
 mod rechecks;
+mod reopen;
 mod saves;
 
 use std::cell::RefCell;

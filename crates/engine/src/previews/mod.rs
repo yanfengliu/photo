@@ -50,7 +50,7 @@ pub use loupe::LoupeDetail;
 pub use types::{LoadState, Preview, PreviewOrigin, PreviewSize, PreviewState};
 
 use crate::engine::{Engine, JobFailure};
-use crate::jobs::{JobKey, Lane};
+use crate::jobs::{CancelToken, JobKey, Lane};
 use crate::lru::Lru;
 use job::{JobResult, PreviewJob, SourceSeen};
 use recheck::{Look, Watch};
@@ -76,8 +76,9 @@ pub(crate) struct Previews {
     loupe: Option<loupe::Request>,
     thumbnails: Lru<PhotoId, Preview>,
     standard: Lru<PhotoId, Preview>,
-    /// The develop version each preview being made is for.
-    in_flight: HashMap<(PhotoId, PreviewSize), u64>,
+    /// A file can change without an edit. A replacement cancels the
+    /// earlier request even when both renders use the same version.
+    in_flight: HashMap<(PhotoId, PreviewSize), (u64, CancelToken)>,
     /// The develop version a preview failed for, why and when.
     failed: HashMap<(PhotoId, PreviewSize), (u64, String, Instant)>,
     /// What the source file of each preview in memory looked like when the
@@ -216,7 +217,7 @@ impl Engine {
             .previews
             .in_flight
             .get(&key)
-            .is_some_and(|in_flight| *in_flight == subject.version)
+            .is_some_and(|(v, _)| *v == subject.version)
         {
             self.promote(&JobKey::Preview(photo, size));
             return PreviewState::Pending;
@@ -226,7 +227,16 @@ impl Engine {
             Err(CatalogError::NewerFormat { .. }) => None,
             Err(error) => return PreviewState::Failed(error.to_string()),
         };
+        let request = CancelToken::default();
+        if let Some((_, old)) = self
+            .previews
+            .in_flight
+            .insert(key, (subject.version, request.clone()))
+        {
+            old.cancel();
+        }
         let job = PreviewJob {
+            request: request.clone(),
             root: self.previews_dir.clone(),
             photo,
             size,
@@ -238,24 +248,28 @@ impl Engine {
             cancel: self.shutdown.clone(),
         };
         let version = subject.version;
+        let failed = request.clone();
         self.submit(
             Lane::Interactive,
             Some(JobKey::Preview(photo, size)),
-            None,
+            Some(request.clone()),
             move |context| {
                 let interim = |preview: Preview| {
+                    let token = request.clone();
                     context.progress(Box::new(move |engine: &mut Engine| {
-                        engine.preview_interim(photo, size, version, preview)
+                        !token.is_cancelled()
+                            && engine.preview_interim(photo, size, version, preview)
                     }));
                 };
                 let result = job.run(&interim);
                 Box::new(move |engine: &mut Engine| {
-                    engine.preview_done(photo, size, version, result)
+                    !request.is_cancelled() && engine.preview_done(photo, size, version, result)
                 })
             },
-            move |engine, failure| engine.preview_failed(photo, size, version, failure),
+            move |engine, failure| {
+                !failed.is_cancelled() && engine.preview_failed(photo, size, version, failure)
+            },
         );
-        self.previews.in_flight.insert(key, version);
         PreviewState::Pending
     }
 
@@ -287,7 +301,7 @@ impl Engine {
             .previews
             .in_flight
             .get(&key)
-            .is_some_and(|in_flight| *in_flight == version)
+            .is_some_and(|(v, _)| *v == version)
         {
             return LoadState::Pending;
         }
@@ -373,18 +387,6 @@ impl Engine {
         })
     }
 
-    fn finish_in_flight(&mut self, photo: PhotoId, size: PreviewSize, version: u64) {
-        let key = (photo, size);
-        if self
-            .previews
-            .in_flight
-            .get(&key)
-            .is_some_and(|in_flight| *in_flight == version)
-        {
-            self.previews.in_flight.remove(&key);
-        }
-    }
-
     fn preview_done(
         &mut self,
         photo: PhotoId,
@@ -392,7 +394,7 @@ impl Engine {
         version: u64,
         result: JobResult,
     ) -> bool {
-        self.finish_in_flight(photo, size, version);
+        self.previews.in_flight.remove(&(photo, size));
         match result.preview {
             Ok(preview) => {
                 let newer_kept = self
@@ -428,7 +430,7 @@ impl Engine {
         version: u64,
         failure: JobFailure,
     ) -> bool {
-        self.finish_in_flight(photo, size, version);
+        self.previews.in_flight.remove(&(photo, size));
         if let JobFailure::Panicked(message) = failure {
             let reason = format!("the preview could not be made: {message}");
             self.previews

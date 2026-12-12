@@ -131,17 +131,26 @@ impl Catalog {
     }
 }
 
-/// Give every virtual copy of `master` its master's file location again.
+/// Give every virtual copy of `master` its master's file details again.
 ///
 /// A virtual copy carries its own copy of the file columns. The ones listed
-/// here are those that can change after import (by relinking, or when the
-/// file is reported missing or found); this statement is the single place
+/// here can change after import when the file moves, goes missing, returns
+/// or is replaced. This statement is the single place
 /// that says so, and everything that changes them on a master ends with it.
 pub(crate) fn sync_copies(conn: &Connection, master: i64) -> Result<()> {
     conn.prepare_cached(
-        "UPDATE photos SET (path, folder_id, file_name, file_name_key, missing) =
-            (SELECT path, folder_id, file_name, file_name_key, missing FROM photos source WHERE source.id = ?1)
-         WHERE master_id = ?1",
+        "UPDATE photos SET (
+            path, folder_id, file_name, file_name_key, missing, file_size, file_mtime,
+            width, height, capture_time, camera_make, camera_model, camera, lens,
+            focal_length, focal_length_35, aperture, shutter, iso, exposure_bias, flash,
+            gps_latitude, gps_longitude, gps_altitude, artist, file_copyright
+         ) = (
+            SELECT path, folder_id, file_name, file_name_key, missing, file_size, file_mtime,
+                width, height, capture_time, camera_make, camera_model, camera, lens,
+                focal_length, focal_length_35, aperture, shutter, iso, exposure_bias, flash,
+                gps_latitude, gps_longitude, gps_altitude, artist, file_copyright
+            FROM photos source WHERE source.id = ?1
+         ) WHERE master_id = ?1",
     )?
     .execute([master])?;
     Ok(())
