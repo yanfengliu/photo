@@ -1,6 +1,6 @@
 # Set Distortion from a Sony ARW
 
-Status: active
+Status: complete
 Owner: Codex
 Created: 2026-12-12
 Updated: 2026-12-12
@@ -30,4 +30,4 @@ Codex owns the change from `c2fe4f20d4e4f339ca3bc1b491e5914d62cc9495`. Reuse the
 
 ## Outcome
 
-In progress.
+Completed in Photo 0.3.9. Lens Corrections and Guide offer a reversible starting point for Distortion when a Sony ARW records a suitable curve. The photographer chooses when to apply it or crop the result. The manual setting remains available on every supported file. See [verification with the desktop controls](reviews/0_implementation.md#verification).
