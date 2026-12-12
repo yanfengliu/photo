@@ -20,6 +20,7 @@ fn camera_color() -> CameraColor {
             [-0.0993, 0.1673, 0.6527],
         ],
         as_shot_gains: [2.31, 1.0, 1.58],
+        applied_gains: [1.0; 3],
         baseline_exposure: 0.0,
     }
 }

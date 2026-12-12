@@ -54,6 +54,7 @@ fn camera() -> SourceColor {
             [-0.0993, 0.1673, 0.6527],
         ],
         as_shot_gains: [2.31, 1.0, 1.58],
+        applied_gains: [1.0; 3],
         baseline_exposure: 0.3,
     })
 }
@@ -449,6 +450,7 @@ fn settings_that_are_not_numbers_neither_panic_nor_poison_pixels() {
         let bad_camera = SourceColor::Camera(CameraColor {
             xyz_to_camera: [[bad, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
             as_shot_gains: [bad, 1.0, -1.0],
+            applied_gains: [bad, -1.0, 0.0],
             baseline_exposure: bad,
         });
         let delta = LocalDelta {

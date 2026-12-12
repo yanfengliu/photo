@@ -198,6 +198,7 @@ fn raw(luma: f32, chroma: f32) -> Source {
     let color = SourceColor::Camera(CameraColor {
         xyz_to_camera: camera.xyz_to_camera,
         as_shot_gains: camera.as_shot_gains(),
+        applied_gains: [1.0; 3],
         baseline_exposure: camera.baseline_exposure,
     });
     source(SIZE, color, |x, y| {

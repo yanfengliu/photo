@@ -112,16 +112,25 @@ pub(crate) fn metadata_block(path: &Path) -> Option<Vec<u8>> {
     extract(&mut BufReader::new(file), len)
 }
 
-fn extract<R: Read + Seek>(reader: &mut R, len: u64) -> Option<Vec<u8>> {
-    let mut header = [0u8; 8];
-    reader.read_exact(&mut header).ok()?;
+fn header_fields(header: &[u8; 8]) -> Option<(ByteOrder, u16, u64)> {
     let order = match &header[..2] {
         b"II" => ByteOrder::Little,
         b"MM" => ByteOrder::Big,
         _ => return None,
     };
+    Some((
+        order,
+        order.u16(&header[2..4]),
+        u64::from(order.u32(&header[4..8])),
+    ))
+}
+
+fn extract<R: Read + Seek>(reader: &mut R, len: u64) -> Option<Vec<u8>> {
+    let mut header = [0u8; 8];
+    reader.read_exact(&mut header).ok()?;
+    let (order, magic, offset) = header_fields(&header)?;
     // 42 is TIFF; 0x55 is Panasonic RW2; "RO" and "RS" are Olympus ORF.
-    if !matches!(order.u16(&header[2..4]), 42 | 0x55 | 0x4f52 | 0x5352) {
+    if !matches!(magic, 42 | 0x55 | 0x4f52 | 0x5352) {
         return None;
     }
     let mut walk = Walk {
@@ -130,7 +139,7 @@ fn extract<R: Read + Seek>(reader: &mut R, len: u64) -> Option<Vec<u8>> {
         order,
         budget: BLOCK_BUDGET,
     };
-    let first = walk.directory(u64::from(order.u32(&header[4..8])), Role::First)?;
+    let first = walk.directory(offset, Role::First)?;
 
     let mut block = match order {
         ByteOrder::Little => b"II".to_vec(),
@@ -268,6 +277,58 @@ fn append(block: &mut Vec<u8>, bytes: &[u8]) -> u32 {
     let offset = block.len() as u32;
     block.extend_from_slice(bytes);
     offset
+}
+
+/// A single TIFF SubIFD in a mapped RAW. Read the two tables with the
+/// same size and value limits as EXIF extraction. Ignore further pointers
+/// so a malformed subimage cannot cause a cycle or an unbounded walk.
+pub(crate) struct SubImage {
+    directory: Directory,
+    order: ByteOrder,
+}
+
+impl SubImage {
+    pub(crate) fn read(file: &[u8]) -> Option<Self> {
+        let (order, 42, first) = header_fields(file.first_chunk()?)? else {
+            return None;
+        };
+        let mut reader = std::io::Cursor::new(file);
+        let mut walk = Walk {
+            reader: &mut reader,
+            len: file.len() as u64,
+            order,
+            budget: BLOCK_BUDGET,
+        };
+        let root = walk.directory(first, Role::Leaf)?;
+        let pointer = root.unique(0x014a)?;
+        if pointer.kind != TYPE_LONG || pointer.count != 1 {
+            return None;
+        }
+        let offset = u64::from(order.u32(&pointer.value));
+        if offset == first {
+            return None;
+        }
+        let directory = walk.directory(offset, Role::Leaf)?;
+        Some(Self { directory, order })
+    }
+
+    /// Only an exact signed-short array can describe a camera measurement.
+    pub(crate) fn signed_shorts<const N: usize>(&self, tag: u16) -> Option<[i16; N]> {
+        let entry = self.directory.unique(tag)?;
+        if entry.kind != 8 || entry.count as usize != N {
+            return None;
+        }
+        let words: &[[u8; 2]; N] = entry.value.as_chunks::<2>().0.try_into().ok()?;
+        Some(words.map(|bytes| self.order.u16(&bytes) as i16))
+    }
+}
+
+impl Directory {
+    fn unique(&self, tag: u16) -> Option<&Entry> {
+        let mut entries = self.entries.iter().filter(|e| e.tag == tag);
+        let first = entries.next()?;
+        entries.next().is_none().then_some(first)
+    }
 }
 
 #[cfg(test)]

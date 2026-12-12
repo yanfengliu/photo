@@ -11,6 +11,7 @@ mod develop;
 mod frame;
 mod levels;
 mod meta;
+mod sony;
 mod xtrans;
 
 use std::path::Path;
@@ -103,7 +104,14 @@ pub(crate) fn decode(path: &Path) -> Result<Decoded, DecodeError> {
     let exif_orientation = facts.as_ref().and_then(|facts| facts.exif.orientation);
     let orientation = frame::orientation(raw.orientation, exif_orientation);
 
-    let image = develop::develop(raw, orientation, baseline_exposure)?;
+    let samples = raw.cpp;
+    let mut image = develop::develop(raw, orientation, baseline_exposure)?;
+    sony::account_for_balance(
+        decoder.format_hint(),
+        samples,
+        &mut image.color,
+        source.buf(),
+    );
     let metadata = meta::photo_metadata(image.width, image.height, &names, facts.as_ref(), path);
     Ok(Decoded { image, metadata })
 }

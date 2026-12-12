@@ -270,6 +270,10 @@
     {
       "id": 18,
       "theme": "denoise-cancellation"
+    },
+    {
+      "id": 19,
+      "theme": "sony-white-balance"
     }
   ]
 }

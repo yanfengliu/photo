@@ -52,6 +52,7 @@ pub fn camera_color(baseline_exposure: f32) -> CameraColor {
     CameraColor {
         xyz_to_camera: camera.xyz_to_camera,
         as_shot_gains: camera.as_shot_gains(),
+        applied_gains: [1.0; 3],
         baseline_exposure,
     }
 }

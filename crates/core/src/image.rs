@@ -53,8 +53,8 @@ pub enum SourceColor {
     /// Linear RGB in a known colour space. Raster files (JPEG, PNG, TIFF...).
     /// The camera's or editor's rendering is already baked in.
     Rgb(RgbSpace),
-    /// Demosaiced camera-native RGB: black-subtracted, scaled so the sensor's
-    /// white level is 1.0, and deliberately not white balanced. Camera RAW.
+    /// Linear camera RGB with black subtracted and sensor white at 1.0.
+    /// The decoder records any gains already applied by the camera.
     Camera(CameraColor),
 }
 
@@ -69,9 +69,13 @@ impl SourceColor {
 pub struct CameraColor {
     /// XYZ (D65) to camera-native RGB, as in a DNG `ColorMatrix` for D65.
     pub xyz_to_camera: Mat3,
-    /// The camera's as-shot white balance as channel multipliers with green
-    /// normalized to 1.0.
+    /// Remaining multipliers to render As Shot. Green is 1.0. When the
+    /// file is already balanced these are all 1.0.
     pub as_shot_gains: [f32; 3],
+    /// White balance already present in the RGB samples, green at 1.0.
+    /// Unity for ordinary sensor data. Kept apart from the colour matrix
+    /// so that As Shot and the output transform stay unchanged.
+    pub applied_gains: [f32; 3],
     /// Exposure offset in stops the file asks a renderer to apply (DNG
     /// `BaselineExposure`), 0.0 when the file does not say.
     pub baseline_exposure: f32,

@@ -101,7 +101,7 @@ pub(crate) fn as_shot_gains(coefficients: [f32; 3], xyz_to_camera: &Mat3) -> [f3
 
 /// The multipliers that make D65 white neutral for a camera with this
 /// matrix, green at 1.0; (1, 1, 1) when the matrix gives no sane answer.
-fn daylight_gains(xyz_to_camera: &Mat3) -> [f32; 3] {
+pub(super) fn daylight_gains(xyz_to_camera: &Mat3) -> [f32; 3] {
     let d65 = Chromaticity::D65.to_xyz().map(|value| value as f32);
     let neutral = mat3_apply(xyz_to_camera, d65);
     normalized_gains(neutral.map(|response| 1.0 / response)).unwrap_or([1.0; 3])

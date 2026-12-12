@@ -22,6 +22,7 @@ fn camera() -> CameraColor {
             [-0.0993, 0.1673, 0.6527],
         ],
         as_shot_gains: [2.31, 1.0, 1.58],
+        applied_gains: [1.0; 3],
         baseline_exposure: 0.0,
     }
 }
@@ -82,6 +83,46 @@ fn gains_for_an_illuminant_neutralise_the_cameras_response_to_it() {
             ],
             1e-4,
         );
+    }
+}
+
+/// An RGB RAW may already contain the as-shot gains. Its temperature,
+/// picker and changes in colour should agree with the same camera in
+/// mosaic mode. Keep rendering the same as-shot RGB samples.
+#[test]
+fn white_balance_on_prebalanced_rgb_matches_the_native_camera_at_every_setting() {
+    let original = camera();
+    for shot in [
+        [2.31, 1.0, 1.58],
+        [2.4765625, 1.0, 1.7363281],
+        [1.4, 1.0, 2.4],
+    ] {
+        let native = CameraColor {
+            as_shot_gains: shot,
+            ..original
+        };
+        let reduced = CameraColor {
+            as_shot_gains: [1.0; 3],
+            applied_gains: shot,
+            ..original
+        };
+        let (k, t) = camera_as_shot_temp_tint(&native);
+        let (temp, tint) = camera_as_shot_temp_tint(&reduced);
+        assert!((temp - k).abs() < 0.1 && (tint - t).abs() < 0.01);
+        assert_eq!(camera_gains(&reduced, &WhiteBalance::default()), [1.0; 3]);
+        assert_eq!(camera_to_working(&reduced), camera_to_working(&native));
+        for (kelvin, tint) in [(2850.0, 8.0), (5600.0, -11.0), (8200.0, 18.0), (k, t)] {
+            let wb = custom(kelvin, tint);
+            let want = camera_gains(&native, &wb);
+            let gain = camera_gains(&reduced, &wb);
+            for i in 0..3 {
+                assert!((gain[i] * shot[i] - want[i]).abs() < 2e-6);
+            }
+            let neutral = std::array::from_fn(|i| 0.18 * shot[i] / want[i]);
+            let picked = pick_camera_white_balance(&reduced, neutral).unwrap();
+            assert!((picked.temp - kelvin).abs() < 6.0, "{picked:?}");
+            assert!((picked.tint - tint).abs() < 0.2, "{picked:?}");
+        }
     }
 }
 

@@ -79,6 +79,59 @@ impl Builder {
     }
 }
 
+/// Sony records signed RGGB levels in its single raw subimage. Never
+/// take similarly numbered metadata from the main preview directory.
+#[test]
+fn raw_subimage_reads_one_typed_signed_array_within_the_input() {
+    const WHITE: u16 = 0x7313;
+    for order in [ByteOrder::Little, ByteOrder::Big] {
+        let make_file = |kind: u16, count: u32, pointer: Option<u32>| {
+            let mut tiff = Builder::new(order, 42);
+            let levels: Vec<u8> = [2536, 1024, 1024, 1778]
+                .into_iter()
+                .flat_map(|word| order.put_u16(word))
+                .collect();
+            let data = tiff.directory(vec![(WHITE, kind, count, levels)]);
+            let root = tiff.directory(vec![
+                tiff.long(0x014a, pointer.unwrap_or(data)),
+                (WHITE, 8, 4, vec![1; 8]),
+            ]);
+            tiff.finish(root)
+        };
+        let read = |data: &[u8]| SubImage::read(data)?.signed_shorts::<4>(WHITE);
+        let data = make_file(8, 4, None);
+        assert_eq!(read(&data), Some([2536, 1024, 1024, 1778]));
+        for end in 0..data.len() - 4 {
+            assert_eq!(read(&data[..end]), None, "prefix {end}");
+        }
+        for (kind, count, pointer) in [
+            (3, 4, None),
+            (8, 2, None),
+            (8, u32::MAX, None),
+            (8, 4, Some(u32::MAX)),
+            (8, 4, Some(0)),
+        ] {
+            assert_eq!(read(&make_file(kind, count, pointer)), None);
+        }
+    }
+}
+
+#[test]
+fn raw_subimage_cannot_be_the_preview_or_have_ambiguous_measurements() {
+    const TAG: u16 = 0x7313;
+    let mut tiff = Builder::new(ByteOrder::Little, 42);
+    // The main directory claims to be its own raw subimage. Its entry has
+    // the right type and size but belongs to the preview.
+    let root = tiff.directory(vec![tiff.long(0x014a, 8), (TAG, 8, 1, vec![2, 0])]);
+    assert!(SubImage::read(&tiff.finish(root)).is_none());
+
+    let mut tiff = Builder::new(ByteOrder::Big, 42);
+    let data = tiff.directory(vec![(TAG, 8, 1, vec![0, 3]), (TAG, 8, 1, vec![0, 4])]);
+    let root = tiff.directory(vec![tiff.long(0x014a, data)]);
+    let image = SubImage::read(&tiff.finish(root)).unwrap();
+    assert_eq!(image.signed_shorts::<1>(TAG), None);
+}
+
 /// A file with every kind of directory and a megabyte of things that must
 /// be left behind.
 fn rich_file(order: ByteOrder, magic: u16) -> Vec<u8> {

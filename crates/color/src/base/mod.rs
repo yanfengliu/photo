@@ -290,6 +290,7 @@ mod tests {
         SourceColor::Camera(CameraColor {
             xyz_to_camera: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
             as_shot_gains: [1.0; 3],
+            applied_gains: [1.0; 3],
             baseline_exposure: 0.0,
         })
     }

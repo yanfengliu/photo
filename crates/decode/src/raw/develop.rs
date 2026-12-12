@@ -105,6 +105,7 @@ pub(crate) fn develop(
     let camera = |xyz_to_camera, as_shot_gains| CameraColor {
         xyz_to_camera,
         as_shot_gains,
+        applied_gains: [1.0; 3],
         baseline_exposure,
     };
     let rgb_color = || {

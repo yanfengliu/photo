@@ -59,7 +59,7 @@ fn chromaticity_of(xyz: [f64; 3]) -> Option<Chromaticity> {
 }
 
 /// The chromaticity of the light source that the camera records as
-/// `neutral` (camera-native RGB of something grey), or `None` when the
+/// `neutral` (decoded RGB of something grey), or `None` when the
 /// sample has a non-positive or non-finite channel or lies outside what the
 /// camera's matrix can explain.
 pub fn camera_neutral_to_xy(camera: &CameraColor, neutral: [f32; 3]) -> Option<Chromaticity> {
@@ -67,12 +67,15 @@ pub fn camera_neutral_to_xy(camera: &CameraColor, neutral: [f32; 3]) -> Option<C
         return None;
     }
     let (_, inverse) = model(camera)?;
-    chromaticity_of(apply_d(&inverse, neutral.map(f64::from)))
+    // The matrix expects the sensor response before any in-camera WB.
+    let encoded = usable_gains(camera.applied_gains);
+    let sensor = std::array::from_fn(|i| f64::from(neutral[i]) / f64::from(encoded[i]));
+    chromaticity_of(apply_d(&inverse, sensor))
 }
 
 /// White-balance multipliers, green normalized to 1.0, that neutralise a
 /// light source of the given temperature (kelvin) and tint (DNG scale):
-/// `g = 1 / (A · XYZ(xy))`.
+/// `g = 1 / (diag(applied_gains) · A · XYZ(xy))`.
 ///
 /// Temperature and tint are clamped to the slider ranges. When the numbers
 /// are not finite, the temperature is not positive (a setting whose numbers
@@ -90,7 +93,9 @@ pub fn camera_gains_for_temp_tint(camera: &CameraColor, kelvin: f32, tint: f32) 
         f64::from(kelvin.clamp(KELVIN_MIN, KELVIN_MAX)),
         f64::from(tint.clamp(-RAW_TINT_LIMIT, RAW_TINT_LIMIT)),
     );
-    let response = apply_d(&matrix, xy.to_xyz());
+    let sensor = apply_d(&matrix, xy.to_xyz());
+    let encoded = usable_gains(camera.applied_gains);
+    let response: [f64; 3] = std::array::from_fn(|i| sensor[i] * f64::from(encoded[i]));
     if response.iter().any(|v| !v.is_finite() || *v <= 0.0) {
         return fallback;
     }
@@ -183,7 +188,7 @@ pub fn reconstruct_highlights(raw: [f32; 3], balanced: [f32; 3]) -> [f32; 3] {
 }
 
 /// White-balance picker for camera sources: the custom white balance that
-/// makes `sample` (camera-native, not yet white balanced) neutral. `None`
+/// makes `sample` (as decoded, before the user's adjustments) neutral. `None`
 /// when the sample has a non-positive or non-finite channel. The result is
 /// clamped to the slider ranges, so a sample far from any plausible light
 /// source is only neutralised as far as the sliders reach.

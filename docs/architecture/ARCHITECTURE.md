@@ -53,11 +53,13 @@ Both modules run end to end. In v0.3.4, the engine drives the develop pipeline f
 
 ## Data flow
 
+For RAW sources, `CameraColor` records the colour matrix and two sets of gains. `photo-decode` distinguishes white balance already present in the samples (Sony RGB ARW) from the remaining As Shot multipliers. `photo-color` accounts for both when converting between a neutral sample and temperature and tint. This description lives only with the decoded image.
+
 ```
  file on disk
      │  photo-decode
      ▼
- SourceImage (linear u16; camera-native for RAW) ──► mip pyramid (photo-imaging)
+ SourceImage (linear u16, RAW gains recorded)    ──► mip pyramid (photo-imaging)
                                                         │
  DevelopSettings (JSON in the catalog) ─────────────────┤
                                                         ▼
