@@ -40,8 +40,8 @@ pub struct DialogResponse<R> {
 #[must_use = "call `.show(ctx, body)`"]
 pub struct Dialog<'a> {
     title: &'a str,
-    confirm: &'a str,
-    cancel: &'a str,
+    confirm: Option<&'a str>,
+    cancel: Option<&'a str>,
     can_confirm: bool,
     width: f32,
 }
@@ -53,8 +53,8 @@ impl<'a> Dialog<'a> {
     pub fn new(title: &'a str) -> Self {
         Self {
             title,
-            confirm: "OK",
-            cancel: "Cancel",
+            confirm: Some("OK"),
+            cancel: Some("Cancel"),
             can_confirm: true,
             width: 420.0,
         }
@@ -62,13 +62,27 @@ impl<'a> Dialog<'a> {
 
     /// The text of the confirm button: say what it does ("Import", "Export").
     pub fn confirm_label(mut self, label: &'a str) -> Self {
-        self.confirm = label;
+        self.confirm = Some(label);
         self
     }
 
     /// The text of the cancel button.
     pub fn cancel_label(mut self, label: &'a str) -> Self {
-        self.cancel = label;
+        self.cancel = Some(label);
+        self
+    }
+
+    /// A report with a single acknowledgement.
+    pub fn notice(mut self, label: &'a str) -> Self {
+        self.confirm = Some(label);
+        self.cancel = None;
+        self
+    }
+
+    /// An operation in progress can only be cancelled.
+    pub fn progress(mut self) -> Self {
+        self.confirm = None;
+        self.can_confirm = false;
         self
     }
 
@@ -125,14 +139,21 @@ impl<'a> Dialog<'a> {
                 ui.spacing_mut().item_spacing.x = space::LG - space::XS;
                 // In a right-to-left row the first button added is rightmost.
                 for is_confirm in [confirm_first, !confirm_first] {
+                    let Some(text) = (if is_confirm {
+                        self.confirm
+                    } else {
+                        self.cancel
+                    }) else {
+                        continue;
+                    };
                     if is_confirm {
-                        let label = RichText::new(self.confirm).color(palette::TEXT_STRONG);
+                        let label = RichText::new(text).color(palette::TEXT_STRONG);
                         let button = Button::new(label).fill(palette::ACCENT_DIM);
                         confirmed = ui
                             .add_enabled(self.can_confirm, button.min_size(BUTTON))
                             .clicked();
                     } else {
-                        cancelled = ui.add(Button::new(self.cancel).min_size(BUTTON)).clicked();
+                        cancelled = ui.add(Button::new(text).min_size(BUTTON)).clicked();
                     }
                 }
             });
@@ -154,7 +175,11 @@ impl<'a> Dialog<'a> {
         // A focused button keeps Enter to itself; a text field gives up
         // focus on Enter, so by now nothing is focused and Enter confirms.
         let unfocused = ctx.memory(|memory| memory.focused().is_none());
-        let enter = live && take_press(ctx, Key::Enter) && self.can_confirm && unfocused;
+        let enter = live
+            && take_press(ctx, Key::Enter)
+            && self.confirm.is_some()
+            && self.can_confirm
+            && unfocused;
         let escape = live && take_press(ctx, Key::Escape);
         let outcome = if cancelled {
             DialogOutcome::Cancelled

@@ -15,6 +15,7 @@
 //! as that application saved it.
 
 mod files;
+pub(crate) mod plan;
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -56,6 +57,7 @@ pub(crate) struct Sidecars {
     reports: VecDeque<(TaskId, Vec<FileIssue>)>,
     /// The order of the saves of each sidecar.
     order: SaveOrder,
+    write_root: Option<PathBuf>,
 }
 
 #[derive(Default)]
@@ -67,12 +69,24 @@ struct Run {
 }
 
 impl Engine {
+    /// Confine sidecar writes to a headless session's own directory.
+    /// Call once at startup before opening any images.
+    pub fn restrict_sidecar_writes_to(&mut self, root: &Path) -> std::io::Result<()> {
+        self.sidecars.write_root = Some(root.canonicalize()?);
+        Ok(())
+    }
+
     /// Write every target photo's rating, flag, label, text, keywords and
     /// develop settings to its XMP sidecar, in the background. Only what the
-    /// sidecar format owns is changed in an existing sidecar.
+    /// sidecar format owns is changed in an existing sidecar. A link in
+    /// place of a sidecar is reported and left alone.
     pub fn save_metadata_to_files(&mut self, target: Target) -> Result<TaskId, EngineError> {
-        self.commit_edit()?;
         let masters = self.masters(&target)?;
+        self.commit_edit()?;
+        self.save_sidecars(masters)
+    }
+
+    fn save_sidecars(&mut self, masters: Vec<PhotoRecord>) -> Result<TaskId, EngineError> {
         let mut jobs = Vec::with_capacity(masters.len());
         for record in &masters {
             let sidecar = photo_xmp::sidecar_path(&record.path, record.kind);
@@ -87,12 +101,24 @@ impl Engine {
         for (sidecar, data, note, record) in jobs {
             let info = image_info(record.kind, record.metadata.width, record.metadata.height);
             let ticket = self.sidecars.order.claim(&sidecar);
+            let root = self.sidecars.write_root.clone();
             self.submit(
                 Lane::Background,
                 None,
                 Some(token.clone()),
                 move |_| {
-                    let outcome = save_one(&ticket, &sidecar, &data, info, note);
+                    let destination = match root {
+                        Some(root) => files::inside_run(&sidecar, &root),
+                        None => Ok(sidecar),
+                    };
+                    let outcome = match destination {
+                        Ok(path) => save_one(&ticket, &path, &data, info, note),
+                        Err(refusal) => Outcome {
+                            found: None,
+                            issue: Some(refusal),
+                            failed: true,
+                        },
+                    };
                     Box::new(move |engine: &mut Engine| engine.sidecar_done(task, outcome))
                 },
                 move |engine, failure| engine.sidecar_failed(task, failure),
@@ -108,6 +134,10 @@ impl Engine {
     /// sidecar are left alone.
     pub fn read_metadata_from_files(&mut self, target: Target) -> Result<TaskId, EngineError> {
         let masters = self.masters(&target)?;
+        Ok(self.read_sidecars(masters))
+    }
+
+    fn read_sidecars(&mut self, masters: Vec<PhotoRecord>) -> TaskId {
         let (task, token) = self.start_sidecar_task(
             TaskKind::ReadMetadata,
             format!("Reading metadata from {} files", masters.len()),
@@ -129,20 +159,7 @@ impl Engine {
             );
         }
         self.sidecar_progress(task);
-        Ok(task)
-    }
-
-    fn masters(&self, target: &Target) -> Result<Vec<PhotoRecord>, EngineError> {
-        let photos = self.resolve(target);
-        let records = if photos.is_empty() {
-            Vec::new()
-        } else {
-            self.catalog.photos(&photos)?
-        };
-        Ok(records
-            .into_iter()
-            .filter(|record| record.master_id.is_none())
-            .collect())
+        task
     }
 
     fn start_sidecar_task(
@@ -289,6 +306,7 @@ impl Engine {
         };
         let cancelled = self.tasks.is_cancelled(task);
         let kind = self.tasks.get(task).map(|info| info.kind);
+        let found = run.found.len() as u64;
         let mut state = if cancelled {
             TaskState::Cancelled
         } else {
@@ -310,8 +328,18 @@ impl Engine {
                 first.path.display(),
                 first.message
             ));
-        } else if kind == Some(TaskKind::SaveMetadata) && !cancelled {
-            self.toasts.info("Saved Metadata to Files");
+        } else if state == TaskState::Finished {
+            if kind == Some(TaskKind::SaveMetadata) {
+                self.toasts.info("Saved Metadata to Files");
+            } else if found == 0 {
+                self.toasts.info("No XMP sidecars found.");
+            } else if let Some(total) = self.tasks.get(task).map(|info| info.total)
+                && found < total
+            {
+                self.toasts.info(format!(
+                    "Read {found} of {total} sidecars. Originals without XMP are unchanged."
+                ));
+            }
         }
         self.tasks.finish(task, state);
         self.sidecars.order.forget_idle();

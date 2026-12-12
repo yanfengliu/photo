@@ -7,11 +7,12 @@ use std::path::PathBuf;
 
 use photo_core::meta::{CollectionId, KeywordId, PhotoId};
 use photo_engine::{
-    Engine, EngineError, ExportSettings, Filter, ImportRequest, Mark, Movement, SmartRules, Sort,
-    Source, Target, TaskId, TextField,
+    Engine, EngineError, ExportSettings, Filter, ImportRequest, Mark, Movement, SidecarDirection,
+    SidecarPlan, SmartRules, Sort, Source, Target, TaskId, TextField,
 };
 
 use super::develop::actions::DevelopAction;
+use super::develop::drafts::Pending;
 
 /// One thing the user asked for.
 #[derive(Clone, Debug, PartialEq)]
@@ -79,6 +80,7 @@ pub(crate) enum Action {
     StartExport(Target, Box<ExportSettings>),
     SaveExportPreset(String, Box<ExportSettings>),
     DeleteExportPreset(String),
+    TransferSidecars(Box<SidecarPlan>, SidecarDirection),
     CancelTask(TaskId),
 }
 
@@ -166,6 +168,9 @@ impl Action {
             Self::DeleteExportPreset(name) => {
                 engine.delete_export_preset(&name)?;
             }
+            Self::TransferSidecars(plan, direction) => {
+                engine.transfer_sidecars(*plan, direction)?;
+            }
             Self::CancelTask(task) => {
                 engine.cancel_task(task);
             }
@@ -184,7 +189,9 @@ impl Action {
         match self {
             Self::Develop(action) => action.edits_outside_tools(),
             Self::Undo | Self::Redo => true,
-            Self::CreateVirtualCopies(_) | Self::StartExport(..) => true,
+            Self::CreateVirtualCopies(_) | Self::StartExport(..) | Self::TransferSidecars(..) => {
+                true
+            }
             _ => false,
         }
     }
@@ -231,6 +238,7 @@ impl Action {
             Self::Redo => "Could not redo",
             Self::StartImport(_) => "Could not start the import",
             Self::StartExport(..) => "Could not start the export",
+            Self::TransferSidecars(..) => "Could not transfer XMP",
             Self::SaveExportPreset(..) => "Could not save the export preset",
             Self::DeleteExportPreset(_) => "Could not delete the export preset",
             Self::SelectOnly(_)
@@ -243,6 +251,62 @@ impl Action {
             | Self::ScanFolder { .. }
             | Self::CancelTask(_) => "Could not do that",
         }
+    }
+}
+
+impl super::PhotoApp {
+    /// Hand the queued actions to the engine, in order. A refusal is told
+    /// in a toast; the engine has left everything as it was.
+    pub(super) fn apply_actions(&mut self, ctx: &egui::Context) {
+        if self.actions.is_empty() {
+            return;
+        }
+        let mut failed = false;
+        for action in std::mem::take(&mut self.actions) {
+            if action.ends_tool_step() && !self.record_tool_step() {
+                failed = true;
+            }
+            // Never transfer stale settings when a preceding draft or
+            // metadata change in the same frame was refused.
+            if failed && matches!(action, Action::TransferSidecars(..)) {
+                continue;
+            }
+            let failure = action.failure();
+            if let Err(error) = action.apply(&mut self.engine) {
+                failed = true;
+                self.toasts.push(format!("{failure}: {error}"));
+            }
+            // The layout of every version an action makes is kept, so a
+            // frame rendered for it can be placed.
+            if let Some(session) = self.engine.develop() {
+                self.frames.layouts.note(session);
+            }
+        }
+        self.generation += 1;
+        ctx.request_repaint();
+    }
+
+    /// Before a change from outside the tools, a virtual copy or an
+    /// export or XMP transfer, record what the open tool has changed as a step of its own,
+    /// a draft of it that still waits for its turn included.
+    fn record_tool_step(&mut self) -> bool {
+        let develop = &mut self.ui.develop;
+        let waiting = develop.pending.as_ref().is_some_and(Pending::is_tool);
+        if !waiting && !develop.tools.dirty {
+            return true;
+        }
+        develop.tools.dirty = false;
+        let draft = develop.pending.take_if(|pending| pending.is_tool());
+        let sent = match draft {
+            Some(draft) => Action::Develop(draft.into_action()).apply(&mut self.engine),
+            None => Ok(()),
+        };
+        if let Err(error) = sent.and_then(|()| self.engine.commit_edit().map(drop)) {
+            self.toasts
+                .push(format!("Could not change the photo: {error}"));
+            return false;
+        }
+        true
     }
 }
 

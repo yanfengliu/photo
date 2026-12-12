@@ -84,6 +84,22 @@ pub(super) fn save_one(
         .unwrap_or_else(Outcome::nothing)
 }
 
+/// Only a headless session sets a root. Check the real directory on
+/// the worker, including when a folder is an alias outside the run.
+pub(super) fn inside_run(path: &Path, root: &Path) -> Result<PathBuf, FileIssue> {
+    let inside = path
+        .parent()
+        .and_then(|parent| parent.canonicalize().ok())
+        .filter(|folder| folder.starts_with(root));
+    match (inside, path.file_name()) {
+        (Some(folder), Some(name)) => Ok(folder.join(name)),
+        _ => Err(FileIssue {
+            path: path.to_owned(),
+            message: "For harness saves, open a copy inside the current run directory.".into(),
+        }),
+    }
+}
+
 /// What a worker did with one sidecar.
 pub(super) struct Outcome {
     pub(super) found: Option<(PhotoId, XmpData)>,
@@ -125,7 +141,7 @@ pub(super) fn write_one(
         issue: issue(path, describe(&error)),
         failed: true,
     };
-    match photo_xmp::write_sidecar(path, data, info) {
+    match photo_xmp::write_sidecar_at(path, data, info) {
         Ok(()) => Outcome {
             found: None,
             issue: note,
@@ -136,7 +152,7 @@ pub(super) fn write_one(
                 develop: None,
                 ..data.clone()
             };
-            match photo_xmp::write_sidecar(path, &without, info) {
+            match photo_xmp::write_sidecar_at(path, &without, info) {
                 Ok(()) => Outcome {
                     found: None,
                     issue: issue(

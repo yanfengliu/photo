@@ -110,16 +110,20 @@ impl Server {
 
     /// Start the app and serve until a client sends `quit`.
     pub fn run(mut self) -> Result<StopReason, String> {
-        let (mut driver, opened) =
-            match Driver::start(self.options.clone(), self.look, self.open.as_deref()) {
-                Ok(started) => started,
-                Err(error) => {
-                    self.run
-                        .log(json!({ "kind": "start_failed", "error": error }));
-                    let _ = self.run.write_manifest(Some("startup_failed"));
-                    return Err(error);
-                }
-            };
+        let (mut driver, opened) = match Driver::start(
+            self.options.clone(),
+            self.look,
+            self.open.as_deref(),
+            &self.info.run_dir,
+        ) {
+            Ok(started) => started,
+            Err(error) => {
+                self.run
+                    .log(json!({ "kind": "start_failed", "error": error }));
+                let _ = self.run.write_manifest(Some("startup_failed"));
+                return Err(error);
+            }
+        };
         if let Some(opened) = opened {
             self.run.log(json!({
                 "kind": "opened",

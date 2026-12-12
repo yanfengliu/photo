@@ -128,7 +128,7 @@ use photo_core::develop::{DevelopSettings, Orientation, SETTINGS_FORMAT};
 use photo_core::meta::{ColorLabel, FileKind, Flag, Rating};
 use photo_core::time::DateTime;
 
-pub use file::{read_sidecar, sidecar_path, write_sidecar};
+pub use file::{read_sidecar, sidecar_path, write_sidecar, write_sidecar_at};
 
 /// The namespace of this application's own properties, bound to the prefix
 /// `photo` in the sidecars it writes. It has two: `photo:Settings` holds

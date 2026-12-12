@@ -2,7 +2,7 @@
 //! smart collection; editing a smart collection's rules; rename; the
 //! confirmations before deleting a collection or removing photos from the
 //! catalog; Develop's Copy Settings, Synchronize Settings, New Preset and
-//! snapshot dialogs; and Export. At most one is open at a time, and while
+//! snapshot dialogs, XMP and Export. At most one is open at a time, and while
 //! one is open the keyboard shortcuts are off.
 
 mod collections;
@@ -11,6 +11,7 @@ mod export;
 mod export_fields;
 mod import;
 mod import_grid;
+pub(crate) mod sidecars;
 mod smart;
 
 use photo_core::meta::{CollectionId, PresetId, SnapshotId};
@@ -43,6 +44,7 @@ pub(crate) enum Dialog {
     Remove(RemoveDialog),
     Develop(Box<DevelopDialog>),
     Export(Box<ExportDialog>),
+    Sidecars(Box<sidecars::SidecarDialog>),
 }
 
 /// Show the open dialog, if any, and act on its answer.
@@ -58,6 +60,7 @@ pub(crate) fn show(ctx: &egui::Context, cx: &mut Cx<'_>) {
         Dialog::Remove(dialog) => dialog.show(ctx, cx),
         Dialog::Develop(dialog) => dialog.show(ctx, cx),
         Dialog::Export(dialog) => dialog.show(ctx, cx),
+        Dialog::Sidecars(dialog) => dialog.show(ctx, cx),
     };
     if open && cx.ui.dialog.is_none() {
         cx.ui.dialog = Some(dialog);

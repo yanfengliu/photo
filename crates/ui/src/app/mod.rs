@@ -28,7 +28,6 @@ use photo_core::geom::Point;
 use photo_engine::Engine;
 
 use self::actions::Action;
-use self::develop::drafts::Pending;
 pub use self::develop::{
     BeforeAfter, CanvasImage, CanvasShows, CanvasZoom, Lights, MaskKind, Tool,
 };
@@ -349,51 +348,6 @@ impl PhotoApp {
         }
     }
 
-    /// Hand the queued actions to the engine, in order. A refusal is told
-    /// in a toast; the engine has left everything as it was.
-    fn apply_actions(&mut self, ctx: &egui::Context) {
-        if self.actions.is_empty() {
-            return;
-        }
-        for action in std::mem::take(&mut self.actions) {
-            if action.ends_tool_step() {
-                self.record_tool_step();
-            }
-            let failure = action.failure();
-            if let Err(error) = action.apply(&mut self.engine) {
-                self.toasts.push(format!("{failure}: {error}"));
-            }
-            // The layout of every version an action makes is kept, so a
-            // frame rendered for it can be placed.
-            if let Some(session) = self.engine.develop() {
-                self.frames.layouts.note(session);
-            }
-        }
-        self.generation += 1;
-        ctx.request_repaint();
-    }
-
-    /// Before a change from outside the tools, a virtual copy or an
-    /// export: record what the open tool has changed as a step of its own,
-    /// a draft of it that still waits for its turn included.
-    fn record_tool_step(&mut self) {
-        let develop = &mut self.ui.develop;
-        let waiting = develop.pending.as_ref().is_some_and(Pending::is_tool);
-        if !waiting && !develop.tools.dirty {
-            return;
-        }
-        develop.tools.dirty = false;
-        let draft = develop.pending.take_if(|pending| pending.is_tool());
-        let sent = match draft {
-            Some(draft) => Action::Develop(draft.into_action()).apply(&mut self.engine),
-            None => Ok(()),
-        };
-        if let Err(error) = sent.and_then(|()| self.engine.commit_edit().map(drop)) {
-            self.toasts
-                .push(format!("Could not change the photo: {error}"));
-        }
-    }
-
     /// Notice when the active photo changes, so the grid and filmstrip
     /// scroll to it.
     fn track_active(&mut self) {
@@ -442,7 +396,7 @@ impl eframe::App for PhotoApp {
                 tool: cx.ui.develop.tools.open,
             };
             for shortcut in input::take_shortcuts(&ctx, scope) {
-                if cx.ui.opening.is_some() {
+                if cx.ui.opening.is_some() || cx.ui.dialog.is_some() {
                     break;
                 }
                 dispatch::shortcut(&mut cx, &ctx, shortcut);

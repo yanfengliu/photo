@@ -17,6 +17,7 @@ mod open_photo;
 mod performance;
 mod selection;
 mod shell;
+mod sidecars;
 mod snapshots;
 
 use std::path::PathBuf;

@@ -80,6 +80,7 @@ pub(crate) fn shortcut(cx: &mut Cx<'_>, ctx: &egui::Context, shortcut: Shortcut)
         Shortcut::Export => dialogs::open_export(cx),
         Shortcut::VirtualCopy => cx.act(Action::CreateVirtualCopies(target)),
         Shortcut::OpenPhoto => super::open::pick(cx, ctx),
+        Shortcut::Sidecars => dialogs::sidecars::open(cx),
         Shortcut::Import => dialogs::open_import(cx),
         Shortcut::New if in_develop => dialogs::open_new_snapshot(cx),
         Shortcut::New => dialogs::open_new_collection(cx, None),
@@ -130,7 +131,7 @@ pub(crate) fn set_mark(cx: &mut Cx<'_>, mark: Mark, shift: bool) {
 
 /// The photos a photo key applies to: the selection in the grid, the photo
 /// looked at in the other views and in Develop.
-fn target(cx: &Cx<'_>) -> Target {
+pub(crate) fn target(cx: &Cx<'_>) -> Target {
     match cx.ui.module {
         Module::Library => cx.ui.view.target(),
         Module::Develop => Target::Active,

@@ -60,6 +60,7 @@ impl Driver {
         options: AppOptions,
         look: Look,
         open: Option<&Path>,
+        run_dir: &Path,
     ) -> Result<(Self, Option<Opened>), String> {
         let adapter = ChoiceSlot::default();
         let mut engine = options.open_engine().map_err(|error| {
@@ -68,6 +69,9 @@ impl Driver {
                 options.catalog_path.display()
             )
         })?;
+        engine
+            .restrict_sidecar_writes_to(run_dir)
+            .map_err(|error| format!("cannot locate the XMP sandbox: {error}"))?;
         let opened = match open {
             Some(path) => Some(
                 photo_ui::open_in_engine(&mut engine, path, launch::OPEN_TIMEOUT)

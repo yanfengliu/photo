@@ -103,6 +103,7 @@ pub use keywording::KeywordUse;
 pub use looks::{BUILT_IN_GROUP, BuiltInPreset, PresetInfo, PresetKey};
 pub use previews::{LoadState, LoupeDetail, Preview, PreviewOrigin, PreviewSize, PreviewState};
 pub use selection::{Movement, Selection};
+pub use sidecars::plan::{SidecarDirection, SidecarPlan};
 pub use still::StillSettings;
 pub use tasks::{TaskId, TaskInfo, TaskKind, TaskState};
 pub use toasts::{Toast, ToastKind};

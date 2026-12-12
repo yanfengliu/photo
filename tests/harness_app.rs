@@ -196,6 +196,33 @@ fn a_screenshot_is_a_real_png_with_sane_statistics_and_no_difference_from_itself
 }
 
 #[test]
+fn harness_saves_xmp_only_for_fixtures_inside_the_run() {
+    let outside = tempfile::tempdir().unwrap();
+    let photo = photo_testkit::write_dng(outside.path(), "reference.dng", 300, 200);
+    let live = Live::start();
+    let mut client = live.client();
+    let save = |client: &mut Client, path: &Path| {
+        client.ok("open", json!({ "path": path }));
+        client.ok("wait_idle", json!({ "timeout_ms": 120_000 }));
+        client.ok("key", json!({ "name": "s", "mods": ["cmd"] }));
+        client.ok("click", json!({ "name": "Save XMP", "role": "Button" }));
+        client.ok("wait_idle", json!({ "timeout_ms": 120_000 }));
+    };
+    save(&mut client, &photo);
+    assert!(!photo.with_extension("xmp").exists());
+    let report = client.ok("observe", json!({}));
+    assert_eq!(report["dialog_open"], true);
+    client.ok("click", json!({ "name": "Done", "role": "Button" }));
+
+    let copy = live.run_dir.join("copy.dng");
+    std::fs::copy(&photo, &copy).unwrap();
+    save(&mut client, &copy);
+    assert!(copy.with_extension("xmp").is_file());
+    assert!(!photo.with_extension("xmp").exists());
+    assert_eq!(std::fs::read(copy).unwrap(), std::fs::read(photo).unwrap());
+}
+
+#[test]
 fn a_sandboxed_session_writes_nothing_outside_its_run_directory() {
     let library = TempLibrary::new();
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR"));

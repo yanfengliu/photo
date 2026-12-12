@@ -93,6 +93,7 @@ pub(crate) fn top_bar(ui: &mut Ui, cx: &mut Cx<'_>) {
                 ui.label(name);
                 ui.add_space(space::LG);
                 open::button(ui, cx, Button::new("Open…"));
+                super::dialogs::sidecars::button(ui, cx);
                 ui.add_space(space::MD);
                 activity(ui, cx);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

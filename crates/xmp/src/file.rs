@@ -93,6 +93,20 @@ pub fn write_sidecar(path: &Path, data: &XmpData, image: ImageInfo) -> Result<()
     write_sidecar_with(path, data, image, || {})
 }
 
+/// Save at the named location only. The desktop uses this after showing
+/// the file name to the photographer. Unlike [`write_sidecar`], refuse
+/// symbolic links and non-regular files at that location.
+pub fn write_sidecar_at(path: &Path, data: &XmpData, image: ImageInfo) -> Result<(), XmpError> {
+    let regular = |path: &Path| match fs::symlink_metadata(path) {
+        Ok(metadata) if !metadata.is_file() => Err(io::Error::other(
+            "the sidecar is a link or special file and was left untouched",
+        )),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(path.to_owned()),
+    };
+    update_sidecar(path, data, image, regular, || {})
+}
+
 /// [`write_sidecar`], running `meanwhile` once each replacement is ready and
 /// before the sidecar is checked again: the moment at which another
 /// application's save would otherwise be overwritten.
@@ -100,6 +114,16 @@ fn write_sidecar_with(
     path: &Path,
     data: &XmpData,
     image: ImageInfo,
+    meanwhile: impl FnMut(),
+) -> Result<(), XmpError> {
+    update_sidecar(path, data, image, followed, meanwhile)
+}
+
+fn update_sidecar(
+    path: &Path,
+    data: &XmpData,
+    image: ImageInfo,
+    resolve: impl Fn(&Path) -> io::Result<PathBuf>,
     mut meanwhile: impl FnMut(),
 ) -> Result<(), XmpError> {
     let failed = |source| io_error("write", path, source);
@@ -107,7 +131,7 @@ fn write_sidecar_with(
         // The file the path stands for: a link is written through, not
         // replaced. It is found again every time, since the link may have
         // been led elsewhere meanwhile.
-        let target = followed(path).map_err(failed)?;
+        let target = resolve(path).map_err(failed)?;
         let existing = read_bytes(&target)?;
         let current = existing.as_deref().map(text_of).transpose()?;
         let text = to_string(data, image, current)?;
@@ -118,7 +142,7 @@ fn write_sidecar_with(
         let temporary = write_beside(&target, &text, permissions).map_err(failed)?;
         meanwhile();
         // Still the same file, still holding what was merged into.
-        let unchanged = match followed(path).map_err(failed) {
+        let unchanged = match resolve(path).map_err(failed) {
             Ok(now) if now == target => read_bytes(&target).map(|now| now == existing),
             Ok(_) => Ok(false),
             Err(error) => Err(error),

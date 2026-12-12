@@ -16,6 +16,8 @@ End it with `./target/release/harnessctl quit`, which finalises the run's manife
 
 Storage is sandboxed by default: the catalog, its previews and the export folder live in `<run-dir>/storage/`, so a session never touches the real library. `--harness-real-storage` uses the user's own stores instead; use it only to look at the real library, never for experiments.
 
+For an XMP save test, first copy a disposable RAW into this run's directory and use `open` on the copy. The headless driver limits sidecar writes to that directory even with real storage. Click "XMP…" and "Save XMP", wait for idle and verify the new file and the untouched original. To bring it back, click "XMP…", "Read into Photo" and "Read XMP".
+
 Local photo fixtures belong in `test_photos/` at the repository root, which git ignores. The RAW files there with the owner's XMP sidecars are the reference for tuning.
 
 ## The run directory
