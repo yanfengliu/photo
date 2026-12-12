@@ -278,7 +278,92 @@ fn quick_develop_moves_each_selected_photo_from_where_it_is_in_one_step() {
 }
 
 #[test]
-fn a_pending_auto_tone_keeps_a_contrast_set_while_it_ran() {
+fn a_cancelled_noise_measurement_leaves_the_entire_selection_unedited() {
+    let (_library, mut studio) = studio();
+    let raw = studio.id("harbour.dng");
+    let lake = studio.id("lake.png");
+    let photos = [raw, lake];
+    let before = photos.map(|photo| studio.engine.develop_settings(photo).unwrap());
+    let undo = studio.engine.undo_label().map(str::to_owned);
+    studio
+        .engine
+        .quick_auto_denoise(Target::Photos(photos.to_vec()))
+        .unwrap();
+    let task = studio.engine.tasks().last().unwrap().clone();
+    assert_eq!(task.kind, photo_engine::TaskKind::AutoDevelop);
+    assert_eq!(task.total, 2);
+    assert_eq!(task.state, photo_engine::TaskState::Running);
+    assert!(studio.engine.cancel_task(task.id));
+    studio.settle();
+    let done = studio
+        .engine
+        .tasks()
+        .iter()
+        .find(|t| t.id == task.id)
+        .unwrap();
+    assert_eq!(done.state, photo_engine::TaskState::Cancelled);
+    assert_eq!(done.errors, 0);
+    assert_eq!(
+        photos.map(|photo| studio.engine.develop_settings(photo).unwrap()),
+        before
+    );
+    assert_eq!(studio.engine.undo_label(), undo.as_deref());
+}
+
+#[test]
+fn auto_denoise_respects_later_noise_edits_and_applies_only_the_measured_amounts() {
+    let (_library, mut studio) = studio();
+    let raw = studio.id("harbour.dng");
+    let lake = studio.id("lake.png");
+    let both = || Target::Photos(vec![raw, lake]);
+    studio
+        .engine
+        .quick_adjust(both(), Adj::NoiseLuminance, 100.0)
+        .unwrap();
+    studio
+        .engine
+        .quick_adjust(both(), Adj::NoiseColor, 100.0)
+        .unwrap();
+    studio.engine.quick_auto_denoise(both()).unwrap();
+    studio
+        .engine
+        .quick_adjust(Target::Photos(vec![raw]), Adj::NoiseColor, -44.0)
+        .unwrap();
+    studio
+        .engine
+        .quick_adjust(both(), Adj::NoiseLuminanceDetail, 12.0)
+        .unwrap();
+    studio
+        .engine
+        .quick_adjust(both(), Adj::Exposure, -0.25)
+        .unwrap();
+    let before = [raw, lake].map(|photo| studio.engine.develop_settings(photo).unwrap());
+    studio.settle();
+    assert_eq!(
+        studio.engine.develop_settings(raw).unwrap(),
+        before[0],
+        "a newer manual amount wins"
+    );
+    let mut expected = before[1].clone();
+    let measured = studio.engine.develop_settings(lake).unwrap();
+    let noise = measured.detail.noise_reduction;
+    assert!(noise.luminance < 100.0 && noise.color < 100.0);
+    expected.detail.noise_reduction.luminance = noise.luminance;
+    expected.detail.noise_reduction.color = noise.color;
+    assert_eq!(measured, expected);
+    assert_eq!(
+        studio.engine.undo_label(),
+        Some("Quick Develop: Auto Denoise")
+    );
+    studio.engine.undo().unwrap();
+    assert_eq!(
+        [raw, lake].map(|photo| studio.engine.develop_settings(photo).unwrap()),
+        before
+    );
+}
+
+#[test]
+fn a_pending_auto_tone_keeps_brilliance_and_contrast_set_while_it_ran() {
     let (_library, mut studio) = studio();
     let lake = studio.id("lake.png");
     let target = || Target::Photos(vec![lake]);
@@ -287,9 +372,14 @@ fn a_pending_auto_tone_keeps_a_contrast_set_while_it_ran() {
         .engine
         .quick_adjust(target(), Adj::Contrast, 25.0)
         .unwrap();
+    studio
+        .engine
+        .quick_adjust(target(), Adj::Brilliance, -15.0)
+        .unwrap();
     studio.settle();
     let tone = studio.engine.develop_settings(lake).unwrap().tone;
     assert_eq!(tone.contrast, 25.0, "the newer adjustment stays");
+    assert_eq!(tone.brilliance, -15.0);
     assert_ne!(tone.exposure, 0.0, "auto tone set the exposure");
 }
 

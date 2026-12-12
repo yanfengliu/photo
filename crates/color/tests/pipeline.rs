@@ -114,6 +114,7 @@ fn extreme_tone(mask: u32, exposure: [f32; 2]) -> Tone {
     };
     Tone {
         exposure: exposure[(mask >> 5 & 1) as usize],
+        brilliance: 0.0,
         contrast: pick(0),
         highlights: pick(1),
         shadows: pick(2),
@@ -196,6 +197,7 @@ fn t5_no_input_produces_nan_or_a_negative_value_anywhere_in_the_chain() {
             };
             s.tone = Tone {
                 exposure: 5.0 * sign,
+                brilliance: -sign * 100.0,
                 contrast: 100.0,
                 highlights: -100.0 * sign,
                 shadows: 100.0 * sign,

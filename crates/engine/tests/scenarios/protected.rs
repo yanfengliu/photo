@@ -175,6 +175,8 @@ fn a_write_protected_catalog_can_be_browsed_but_refuses_every_edit() {
             .engine
             .reset_group(Target::Selected, SettingsGroup::Tone),
         studio.engine.quick_auto_tone(Target::Selected),
+        studio.engine.quick_auto_denoise(Target::Selected),
+        studio.engine.auto_denoise(),
         studio
             .engine
             .apply_preset(&PresetKey::BuiltIn(BuiltInPreset::Soft), Target::Selected),

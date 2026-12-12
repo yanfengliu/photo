@@ -36,6 +36,7 @@ fn with_tone(tone: Tone) -> DevelopSettings {
 /// The owner's usual raw recipe.
 const RECIPE: Tone = Tone {
     exposure: 0.30,
+    brilliance: 0.0,
     contrast: 6.0,
     highlights: -100.0,
     shadows: 100.0,
@@ -45,6 +46,7 @@ const RECIPE: Tone = Tone {
 
 const HIGHLIGHTS_PULL: Tone = Tone {
     exposure: 0.0,
+    brilliance: 0.0,
     contrast: 0.0,
     highlights: -100.0,
     shadows: 0.0,
@@ -62,6 +64,37 @@ fn flat(pipeline: &PixelPipeline, y: f32) -> (f32, f32) {
 }
 
 #[test]
+fn brilliance_composes_monotonically_even_with_extreme_zone_sliders() {
+    for kind in KINDS {
+        for brilliance in [-100.0, 100.0] {
+            for highlights in [-100.0, 100.0] {
+                for shadows in [-100.0, 100.0] {
+                    let tone = Tone {
+                        brilliance,
+                        highlights,
+                        shadows,
+                        ..Tone::default()
+                    };
+                    let curves = ToneCurves::new(&tone, &ToneCurve::default(), kind);
+                    let zone = curves.zone();
+                    assert_eq!(zone.eval(0.0), 0.0);
+                    assert_eq!(zone.eval(1.0), 1.0);
+                    let mut previous = 0.0;
+                    for i in 1..=4096 {
+                        let value = zone.eval(i as f32 / 4096.0);
+                        assert!(
+                            value > previous,
+                            "{kind:?} {tone:?} step {i} {previous} -> {value}"
+                        );
+                        previous = value;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn a_flat_neutral_area_lands_where_the_plotted_curve_says() {
     let mut curve = ToneCurve {
         rgb: PointCurve::new([
@@ -76,7 +109,16 @@ fn a_flat_neutral_area_lands_where_the_plotted_curve_says() {
         RECIPE,
         HIGHLIGHTS_PULL,
         Tone {
+            brilliance: 100.0,
+            ..RECIPE
+        },
+        Tone {
+            brilliance: -100.0,
+            ..HIGHLIGHTS_PULL
+        },
+        Tone {
             exposure: -1.0,
+            brilliance: 0.0,
             contrast: -40.0,
             highlights: 100.0,
             shadows: -100.0,

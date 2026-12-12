@@ -7,6 +7,7 @@ use super::*;
 fn settings_survive_a_json_round_trip() {
     let mut settings = DevelopSettings::default_for(FileKind::Raw);
     settings.tone.exposure = 0.35;
+    settings.tone.brilliance = -42.0;
     settings.tone_curve.rgb = PointCurve::new([
         CurvePoint::new(0.0, 0.05),
         CurvePoint::new(0.5, 0.6),
@@ -46,6 +47,7 @@ fn settings_survive_a_json_round_trip() {
 fn missing_fields_take_their_defaults() {
     let settings: DevelopSettings = serde_json::from_str(r#"{"tone":{"exposure":1.5}}"#).unwrap();
     assert_eq!(settings.tone.exposure, 1.5);
+    assert_eq!(settings.tone.brilliance, 0.0);
     assert_eq!(settings.tone.contrast, 0.0);
     assert_eq!(settings.effects.vignette.midpoint, 50.0);
     assert_eq!(settings.process_version, PROCESS_VERSION);
@@ -81,11 +83,13 @@ fn raw_photos_start_with_capture_sharpening_and_colour_denoise() {
 fn sanitize_clamps_out_of_range_values() {
     let mut settings = DevelopSettings::default();
     settings.tone.exposure = 40.0;
+    settings.tone.brilliance = -230.0;
     settings.presence.clarity = -500.0;
     settings.detail.sharpening.radius = f32::NAN;
     settings.orientation.quarter_turns = 7;
     settings.sanitize_for(FileKind::Raster);
     assert_eq!(settings.tone.exposure, 5.0);
+    assert_eq!(settings.tone.brilliance, -100.0);
     assert_eq!(settings.presence.clarity, -100.0);
     assert_eq!(settings.detail.sharpening.radius, 0.5);
     assert_eq!(settings.orientation.quarter_turns, 3);

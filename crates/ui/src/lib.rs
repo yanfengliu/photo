@@ -86,7 +86,18 @@ pub fn run_with(
         "Photo",
         native,
         Box::new(move |cc| {
-            let app = PhotoApp::new(cc, engine, options).starting_in(module, view);
+            let mut app = PhotoApp::new(cc, engine, options).starting_in(module, view);
+            app.set_photo_picker(|| {
+                let extensions = [
+                    photo_engine::RAW_EXTENSIONS,
+                    photo_engine::RASTER_EXTENSIONS,
+                ]
+                .concat();
+                rfd::FileDialog::new()
+                    .set_title("Open Photo in Develop")
+                    .add_filter("Photos", &extensions)
+                    .pick_file()
+            });
             Ok(Box::new(app))
         }),
     )?;

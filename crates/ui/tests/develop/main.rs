@@ -11,6 +11,7 @@ mod module;
 mod performance;
 mod protected;
 mod quick;
+mod raw;
 mod settings;
 mod sliders;
 mod snapshots;

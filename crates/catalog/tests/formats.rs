@@ -93,6 +93,70 @@ fn every_stored_copy_carries_the_format_it_was_written_in() {
 }
 
 #[test]
+fn format_one_edits_default_to_zero_brilliance_and_only_new_edits_upgrade() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = catalog_file(&dir);
+    let original = exposure(0.625);
+    let (photo, step) = {
+        let mut catalog = Catalog::open(&path).unwrap();
+        let photo = import_paths(&mut catalog, &["/f/a.jpg"])[0];
+        let step = catalog
+            .set_develop_settings(photo, &original, Some("Earlier"))
+            .unwrap()
+            .history_step()
+            .unwrap();
+        catalog.create_snapshot(photo, "Old", &original).unwrap();
+        catalog
+            .create_preset("Tone", "Earlier", &original, GroupSet::all())
+            .unwrap();
+        (photo, step)
+    };
+    // Reproduce a catalog from before the new field existed. Initialise
+    // every stored copy with the same older JSON, including the history.
+    tamper(
+        &path,
+        "UPDATE photos SET develop=json_remove(develop,'$.tone.brilliance'), develop_format=1;
+            UPDATE history SET settings=(SELECT develop FROM photos), settings_format=1;
+            UPDATE snapshots SET settings=(SELECT develop FROM photos), settings_format=1;
+            UPDATE presets SET settings=(SELECT develop FROM photos), settings_format=1;",
+    );
+    let json = || raw(&path, "SELECT develop FROM photos");
+    let previous = json();
+    assert!(!previous.contains("brilliance"));
+    let mut next = original.clone();
+    next.tone.brilliance = 38.0;
+    {
+        let mut catalog = Catalog::open(&path).unwrap();
+        assert_eq!(catalog.develop_settings(photo).unwrap(), original);
+        assert_eq!(catalog.history_settings(step).unwrap(), original);
+        assert_eq!(catalog.snapshots(photo).unwrap()[0].settings, original);
+        assert_eq!(catalog.presets().unwrap()[0].settings, original);
+        assert_eq!(
+            json(),
+            previous,
+            "opening and reading must leave old edits untouched"
+        );
+        catalog
+            .set_develop_settings(photo, &next, Some("Brilliance +38"))
+            .unwrap();
+    }
+    let catalog = Catalog::open(&path).unwrap();
+    assert_eq!(catalog.develop_settings(photo).unwrap(), next);
+    assert_eq!(
+        raw(&path, "SELECT CAST(develop_format AS TEXT) FROM photos"),
+        SETTINGS_FORMAT.to_string()
+    );
+    assert_eq!(catalog.history_settings(step).unwrap(), original);
+    assert_eq!(
+        raw(
+            &path,
+            "SELECT settings FROM history WHERE settings_format=1 LIMIT 1"
+        ),
+        previous
+    );
+}
+
+#[test]
 fn a_photos_newer_settings_are_reported_and_never_replaced() {
     let dir = tempfile::tempdir().unwrap();
     let path = catalog_file(&dir);

@@ -13,7 +13,7 @@ use photo_engine::{CollectionKind, Filter, PreviewSize, Source, Target, TaskKind
 use super::{cell, drag};
 use crate::app::actions::Action;
 use crate::app::state::View;
-use crate::app::{Cx, dialogs, dispatch, text};
+use crate::app::{Cx, dialogs, dispatch, open, text};
 use crate::theme::{palette, space};
 use crate::widgets::ThumbnailResponse;
 
@@ -189,8 +189,8 @@ fn empty(ui: &mut Ui, cx: &mut Cx<'_>) {
         ("Importing photos…", "They appear here as they are added.")
     } else if catalog_empty {
         (
-            "Import photos to get started",
-            "Photos are added where they are, or copied into folders by date.",
+            "Open a photo or import a folder",
+            "Drop a RAW file or other photo here to edit it in Develop.",
         )
     } else if filtered {
         (
@@ -238,12 +238,22 @@ fn empty(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
         ui.add_space(space::XL);
         if catalog_empty {
-            let button = Button::new(RichText::new("Import Photos…").color(palette::TEXT_STRONG))
-                .fill(palette::ACCENT_DIM)
-                .min_size(vec2(140.0, 28.0));
-            if ui.add(button).clicked() {
-                dialogs::open_import(cx);
-            }
+            let size = vec2(140.0, 28.0);
+            ui.horizontal(|ui| {
+                let gap = space::MD;
+                ui.spacing_mut().item_spacing.x = gap;
+                ui.add_space(((ui.available_width() - size.x * 2.0 - gap) * 0.5).max(0.0));
+                let primary = Button::new(RichText::new("Open Photo…").color(palette::TEXT_STRONG))
+                    .fill(palette::ACCENT_DIM)
+                    .min_size(size);
+                open::button(ui, cx, primary);
+                if ui
+                    .add(Button::new("Import Photos…").min_size(size))
+                    .clicked()
+                {
+                    dialogs::open_import(cx);
+                }
+            });
         } else if filtered && ui.button("Turn Off the Filter").clicked() {
             cx.act(Action::SetFilter(Filter::default()));
         }

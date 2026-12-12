@@ -39,6 +39,24 @@ fn develop(settings: DevelopSettings) -> XmpData {
 }
 
 #[test]
+fn brilliance_defaults_to_zero_in_format_one_and_round_trips_in_photos_namespace() {
+    let legacy = packet(
+        r#"photo:SettingsFormat="1""#,
+        r#"<photo:Settings>{"tone":{"exposure":0.7,"shadows":30.0}}</photo:Settings>"#,
+    );
+    let mut edit = parse(&legacy, RAW).unwrap().develop.unwrap();
+    assert_eq!(
+        (edit.tone.exposure, edit.tone.shadows, edit.tone.brilliance),
+        (0.7, 30.0, 0.0)
+    );
+    edit.tone.brilliance = -42.0;
+    let xml = to_string(&develop(edit.clone()), RAW, Some(&legacy)).unwrap();
+    assert!(xml.contains(&format!(r#"photo:SettingsFormat="{SETTINGS_FORMAT}""#)));
+    assert!(!xml.contains("crs:Brilliance"));
+    assert_eq!(parse(&xml, RAW).unwrap().develop, Some(edit));
+}
+
+#[test]
 fn settings_written_here_carry_their_format() {
     let xml = to_string(
         &develop(DevelopSettings::default_for(FileKind::Raw)),

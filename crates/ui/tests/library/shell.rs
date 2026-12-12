@@ -7,13 +7,14 @@ use photo_ui::{Module, View};
 use crate::{Studio, TestResult, files, settle, shows};
 
 #[test]
-fn an_empty_catalog_says_to_import_and_offers_the_way() -> TestResult {
+fn an_empty_catalog_offers_to_open_one_photo_or_import_a_folder() -> TestResult {
     let studio = Studio::new();
     let mut harness = studio.app();
     harness.run()?;
     assert_eq!(harness.app().module(), Module::Library);
     assert_eq!(harness.app().view(), View::Grid);
-    assert!(shows(&harness, "Import photos to get started"));
+    assert!(shows(&harness, "Open a photo or import a folder"));
+    assert!(!harness.control(Role::Button, "Open Photo…")?.disabled);
 
     harness.click(Role::Button, "Import Photos…")?;
     assert!(harness.app().dialog_open());

@@ -59,6 +59,7 @@ pub(crate) enum Shortcut {
     RotateLeft,
     RotateRight,
     VirtualCopy,
+    OpenPhoto,
     Import,
     /// A new collection in the Library, a new snapshot in Develop.
     New,
@@ -177,6 +178,7 @@ pub(crate) fn shortcut(key: Key, modifiers: Modifiers) -> Option<Shortcut> {
         (true, false, Key::OpenBracket) => Shortcut::RotateLeft,
         (true, false, Key::CloseBracket) => Shortcut::RotateRight,
         (true, false, Key::Quote) => Shortcut::VirtualCopy,
+        (true, false, Key::O) => Shortcut::OpenPhoto,
         (true, true, Key::I) => Shortcut::Import,
         (true, false, Key::N) => Shortcut::New,
         (true, false, Key::F) => Shortcut::FindText,

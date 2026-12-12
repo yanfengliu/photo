@@ -3,14 +3,19 @@
 //! engine before there is an app (`photo PATH`); [`PhotoApp::open_path`]
 //! does it in the running app and shows the photo, without starting the app
 //! again, so the panels, the view's settings and the undo stack are as they
-//! were.
+//! were. The desktop window opens a picked or dropped file in Develop,
+//! using the same import and selection steps across frames.
+
+mod desktop;
+
+pub(super) use desktop::{Request, button, dropped, pick};
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use photo_core::meta::PhotoId;
-use photo_engine::{Engine, Filter, ImportMode, ImportRequest, Source};
+use photo_engine::{Engine, Filter, ImportMode, ImportRequest, ImportSummary, Source, TaskId};
 
 use super::PhotoApp;
 use super::state::{Module, View};
@@ -85,8 +90,27 @@ pub fn open_in_engine(
 ) -> Result<Opened, OpenError> {
     let path = openable(path)?;
     let mut imported = false;
-    if listed(engine, &path).is_none() {
-        imported = import_in_place(engine, &path, timeout)?;
+    if let Some(task) = start(engine, &path)? {
+        if !engine.wait_idle(timeout) {
+            return Err(OpenError::Timeout(path));
+        }
+        let summary = summary(engine, task)?;
+        if let Some(issue) = summary.errors.first() {
+            return Err(cannot("import", &path, &issue.message));
+        }
+        imported = !summary.imported.is_empty();
+    }
+    select(engine, path, imported)
+}
+
+/// Select the original, revealing it first if it was already catalogued
+/// but outside the current source or filter.
+fn select(engine: &mut Engine, path: PathBuf, imported: bool) -> Result<Opened, OpenError> {
+    if !imported && listed(engine, &path).is_none() {
+        engine
+            .set_source(Source::AllPhotos)
+            .and_then(|()| engine.set_filter(Filter::default()))
+            .map_err(|error| cannot("show", &path, error))?;
     }
     let (photo, file_name) = listed(engine, &path).ok_or_else(|| {
         OpenError::Failed(format!(
@@ -113,13 +137,20 @@ fn listed(engine: &Engine, path: &Path) -> Option<(PhotoId, String)> {
         .map(|photo| (photo.id, photo.file_name.clone()))
 }
 
-/// Import the file at `path` where it is and wait for it. Returns whether
-/// it was new to the catalog; when it was not, the list is changed to all
-/// photographs, unfiltered, so that it is in it.
-fn import_in_place(engine: &mut Engine, path: &Path, timeout: Duration) -> Result<bool, OpenError> {
-    let failed = |what: &str, error: &dyn fmt::Display| {
-        OpenError::Failed(format!("cannot {what} {}: {error}", path.display()))
-    };
+fn cannot(what: &str, path: &Path, error: impl fmt::Display) -> OpenError {
+    OpenError::Failed(format!("cannot {what} {}: {error}", path.display()))
+}
+
+/// Only new originals need a job. Opening a hidden photo must leave
+/// Previous Import and the existing edit alone.
+fn start(engine: &mut Engine, path: &Path) -> Result<Option<TaskId>, OpenError> {
+    if engine
+        .original_at_path(path)
+        .map_err(|error| cannot("find", path, error))?
+        .is_some()
+    {
+        return Ok(None);
+    }
     let request = ImportRequest {
         files: vec![path.to_path_buf()],
         mode: ImportMode::Add,
@@ -127,27 +158,16 @@ fn import_in_place(engine: &mut Engine, path: &Path, timeout: Duration) -> Resul
         keywords: Vec::new(),
         read_sidecars: true,
     };
-    let task = engine
+    engine
         .start_import(request)
-        .map_err(|error| failed("import", &error))?;
-    if !engine.wait_idle(timeout) {
-        return Err(OpenError::Timeout(path.to_path_buf()));
-    }
-    let summary = engine
+        .map(Some)
+        .map_err(|error| cannot("import", path, error))
+}
+
+fn summary(engine: &Engine, task: TaskId) -> Result<&ImportSummary, OpenError> {
+    engine
         .import_summary(task)
-        .cloned()
-        .ok_or_else(|| OpenError::Failed("the import left no summary".to_owned()))?;
-    if let Some(issue) = summary.errors.first() {
-        return Err(failed("import", &issue.message));
-    }
-    let imported = !summary.imported.is_empty();
-    if !imported {
-        engine
-            .set_source(Source::AllPhotos)
-            .and_then(|()| engine.set_filter(Filter::default()))
-            .map_err(|error| failed("show", &error))?;
-    }
-    Ok(imported)
+        .ok_or_else(|| OpenError::Failed("the import left no summary".to_owned()))
 }
 
 impl PhotoApp {

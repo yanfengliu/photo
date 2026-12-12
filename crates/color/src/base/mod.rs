@@ -107,13 +107,14 @@ pub struct SceneToDisplay {
     gain: f32,
     highlights: f32,
     shadows: f32,
-    /// `None` when Highlights and Shadows are both zero.
+    brilliance: f32,
+    /// `None` when all three zone controls are zero.
     zones: Option<Zones>,
 }
 
 impl SceneToDisplay {
-    /// Compile the stage from the profile and the Exposure, Highlights and
-    /// Shadows sliders of `tone` (its other fields belong to stage 6).
+    /// Compile the stage from the profile, Exposure, Highlights, Shadows
+    /// and Brilliance. The remaining tone controls belong to stage 6.
     ///
     /// For camera sources with a curved profile the gain also includes
     /// [`RAW_EXPOSURE_BIAS_EV`] and the file's baseline exposure; the linear
@@ -136,24 +137,27 @@ impl SceneToDisplay {
             },
         };
         let (highlights, shadows) = (finite(tone.highlights), finite(tone.shadows));
-        let zones = Zones::new(rendering, gain, ZoneCurve::new(highlights, shadows, kind));
+        let brilliance = finite(tone.brilliance);
+        let curve = ZoneCurve::new(highlights, shadows, kind).with_brilliance(brilliance);
+        let zones = Zones::new(rendering, gain, curve);
         Self {
             rendering,
             kind,
             gain,
             highlights,
             shadows,
+            brilliance,
             zones,
         }
     }
 
     /// True when [`Self::apply`] returns every non-negative input bit for
-    /// bit: a raster source with Exposure, Highlights and Shadows at zero.
+    /// bit: a raster source with Exposure and all zone controls at zero.
     pub fn is_identity(&self) -> bool {
         self.rendering == Rendering::Raster && self.gain == 1.0 && self.zones.is_none()
     }
 
-    /// True when the global Highlights or Shadows slider is active, i.e.
+    /// True when a global zone control is active, i.e.
     /// [`Self::apply`] reads its `base` argument. (A [`SceneDelta`] with
     /// highlights or shadows reads it too.)
     pub fn needs_base(&self) -> bool {
@@ -162,7 +166,7 @@ impl SceneToDisplay {
 
     /// The value to smooth into the edge-aware base: the perceptual display
     /// value that a neutral pixel of this pixel's luminance gets from this
-    /// stage with Highlights and Shadows at zero. It needs only the pixel's
+    /// stage with all zone controls at zero. It needs only the pixel's
     /// luminance and one table lookup, and for a neutral pixel it is that
     /// pixel's displayed value (to table precision, 2e-5).
     ///
@@ -219,7 +223,8 @@ impl SceneToDisplay {
                 add(self.highlights, delta.highlights),
                 add(self.shadows, delta.shadows),
                 self.kind,
-            );
+            )
+            .with_brilliance(self.brilliance);
             local_zone_gain(self.rendering, gain, &curve, base)
         } else {
             match &self.zones {

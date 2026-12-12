@@ -91,10 +91,14 @@ fn rich_settings(kind: FileKind) -> DevelopSettings {
 }
 
 /// The part of `settings` the Camera Raw vocabulary can carry: everything but
-/// the profile, the crop tool's aspect lock, healing spots and masks.
+/// the profile, Brilliance, the crop tool's aspect lock, healing spots and masks.
 fn mapped_part(settings: &DevelopSettings) -> DevelopSettings {
     DevelopSettings {
         profile: Profile::default(),
+        tone: photo_core::develop::Tone {
+            brilliance: 0.0,
+            ..settings.tone
+        },
         crop: Crop {
             constraint: CropConstraint::default(),
             ..settings.crop
@@ -144,6 +148,24 @@ fn the_camera_raw_mapping_alone_carries_every_mapped_setting() {
                 "{kind:?} {file_orientation:?}"
             );
         }
+    }
+}
+
+#[test]
+fn changing_brilliance_only_changes_the_complete_photo_settings() {
+    for kind in KINDS {
+        let image = ImageInfo::new(kind);
+        let mut settings = rich_settings(kind);
+        settings.tone.brilliance = 0.0;
+        let neutral = to_string(&develop(&settings), image, None).unwrap();
+        settings.tone.brilliance = 72.0;
+        let edited = to_string(&develop(&settings), image, None).unwrap();
+        assert_ne!(neutral, edited);
+        assert_eq!(
+            without_private_settings(&neutral),
+            without_private_settings(&edited)
+        );
+        assert_eq!(parse(&edited, image).unwrap().develop, Some(settings));
     }
 }
 
@@ -242,6 +264,7 @@ fn local_corrections_retouching_and_lens_profiles_are_never_emitted() {
         let xml = to_string(&develop(&rich_settings(kind)), ImageInfo::new(kind), None).unwrap();
         let mirror = without_private_settings(&xml);
         for forbidden in [
+            "Brilliance",
             "Correction",
             "Retouch",
             "LensProfile",

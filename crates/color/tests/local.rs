@@ -74,6 +74,7 @@ fn a_local_delta_matches_the_same_change_made_globally() {
         };
         s.tone = Tone {
             exposure: 0.25,
+            brilliance: 38.0,
             contrast: 10.0,
             highlights: -20.0,
             shadows: 15.0,
@@ -101,6 +102,7 @@ fn a_local_delta_matches_the_same_change_made_globally() {
         };
         s.tone = Tone {
             exposure: 1.0,
+            brilliance: 38.0,
             contrast: 35.0,
             highlights: -50.0,
             shadows: 40.0,
@@ -164,6 +166,7 @@ fn a_fading_mask_edge_meets_the_unmasked_pixel_continuously() {
         };
         s.tone = Tone {
             exposure: 0.5,
+            brilliance: 0.0,
             contrast: 30.0,
             highlights: -40.0,
             shadows: 35.0,

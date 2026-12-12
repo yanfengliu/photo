@@ -69,6 +69,7 @@ fn random_source(rng: &mut Rng) -> SourceColor {
 fn random_tone(rng: &mut Rng) -> Tone {
     Tone {
         exposure: rng.slider(5.0),
+        brilliance: rng.slider(100.0),
         contrast: rng.slider(100.0),
         highlights: rng.slider(100.0),
         shadows: rng.slider(100.0),
@@ -376,6 +377,7 @@ fn a_local_delta_agrees_with_the_same_change_made_globally() {
         randomise_tone_panel(&mut rng, &mut base);
         base.tone = Tone {
             exposure: base.tone.exposure * 0.4,
+            brilliance: base.tone.brilliance,
             contrast: base.tone.contrast * 0.5,
             highlights: base.tone.highlights * 0.5,
             shadows: base.tone.shadows * 0.5,

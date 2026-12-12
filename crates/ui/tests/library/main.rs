@@ -13,6 +13,7 @@ mod keywords;
 mod loupe;
 mod narrow;
 mod open;
+mod open_photo;
 mod performance;
 mod selection;
 mod shell;

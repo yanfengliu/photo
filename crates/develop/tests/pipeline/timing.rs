@@ -19,6 +19,7 @@ fn typical(kind: FileKind) -> DevelopSettings {
     let mut settings = DevelopSettings::default_for(kind);
     settings.tone = Tone {
         exposure: 0.35,
+        brilliance: 0.0,
         contrast: 20.0,
         highlights: -40.0,
         shadows: 30.0,

@@ -1,4 +1,4 @@
-//! What the Develop tools ask of the open photo: automatic tone and white
+//! What the Develop tools ask of the open photo: automatic denoise, tone and white
 //! balance, the white-balance picker, the before view and the preset hover
 //! preview. Each needs the decoded photo.
 
@@ -84,6 +84,15 @@ impl Engine {
         self.editable_session()?;
         let (source, mut settings) = self.decoded()?;
         settings.tone = photo_develop::auto_tone(&source, &settings);
+        self.apply_settings(settings)
+    }
+
+    /// Inspect full-resolution patches and set the two noise reduction
+    /// strengths in a single step. Keep the photographer's fine tuning.
+    pub fn auto_denoise(&mut self) -> Result<(), EngineError> {
+        self.editable_session()?;
+        let (source, mut settings) = self.decoded()?;
+        settings.detail.noise_reduction = photo_develop::auto_denoise(&source, &settings);
         self.apply_settings(settings)
     }
 

@@ -42,11 +42,11 @@ const EXPOSURE_RANGE: (f32, f32) = (-5.0, 5.0);
 ///    times 200, up to 60, pulls the highlights down (lifts the shadows).
 /// 3. **Whites** and **Blacks** move the 99.5th and 0.5th percentiles to
 ///    perceptual 0.97 and 0.03 through the composite tone curve (with the
-///    Highlights and Shadows just chosen and the current Contrast and tone
-///    curve), each found by bisection, twice in turn since they interact
+///    Highlights and Shadows just chosen and the current Brilliance,
+///    Contrast and tone curve), each found by bisection, twice in turn since they interact
 ///    slightly.
 ///
-/// Contrast is left as it is. Values are rounded to the sliders' steps.
+/// Contrast and Brilliance are left as they are. Values are rounded to the sliders' steps.
 /// Masks are not considered: auto tone is a global adjustment.
 pub fn auto_tone(source: &Source, settings: &DevelopSettings) -> Tone {
     let reduction = source.analysis().reduction();
@@ -99,6 +99,7 @@ pub fn auto_tone(source: &Source, settings: &DevelopSettings) -> Tone {
     let composite = |whites: f32, blacks: f32, v: f32| {
         let tone = Tone {
             exposure: 0.0,
+            brilliance: settings.tone.brilliance,
             contrast: settings.tone.contrast,
             highlights,
             shadows,
@@ -117,6 +118,7 @@ pub fn auto_tone(source: &Source, settings: &DevelopSettings) -> Tone {
     }
     Tone {
         exposure: (exposure * 100.0).round() / 100.0,
+        brilliance: settings.tone.brilliance,
         contrast: settings.tone.contrast,
         highlights,
         shadows,

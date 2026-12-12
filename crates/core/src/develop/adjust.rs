@@ -121,6 +121,7 @@ scalar_adjustments! {
     Tint: "tint", "Tint", -100.0..=100.0, step 1.0, decimals 0, WhiteBalance, white_balance.tint;
 
     Exposure: "exposure", "Exposure", -5.0..=5.0, step 0.01, decimals 2, Tone, tone.exposure;
+    Brilliance: "brilliance", "Brilliance", -100.0..=100.0, step 1.0, decimals 0, Tone, tone.brilliance;
     Contrast: "contrast", "Contrast", -100.0..=100.0, step 1.0, decimals 0, Tone, tone.contrast;
     Highlights: "highlights", "Highlights", -100.0..=100.0, step 1.0, decimals 0, Tone, tone.highlights;
     Shadows: "shadows", "Shadows", -100.0..=100.0, step 1.0, decimals 0, Tone, tone.shadows;

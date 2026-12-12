@@ -8,9 +8,12 @@ use photo_core::develop::{Adj, DevelopSettings};
 use photo_core::image::{Rgb16Image, Rgba8Image};
 use photo_core::meta::{FileKind, PhotoId};
 use photo_develop::{CancelToken, Quality, RenderRequest, Renderer, Source};
-use photo_engine::{EngineError, StillSettings, Target};
+use photo_engine::{
+    BitDepth, CanvasView, EngineError, ExportOutcome, ExportSettings, Folder, Format, Location,
+    StillSettings, Target,
+};
 
-use crate::common::Studio;
+use crate::common::{Studio, open_rendered};
 
 /// The pipeline's own render of `file` with `settings`, at full size or
 /// fitted inside a square of `edge`.
@@ -29,6 +32,99 @@ fn direct(file: &Path, settings: &DevelopSettings, edge: Option<u32>) -> (Rgba8I
     let rgba = Renderer::new().render_rgba8(&request, &cancel).unwrap();
     let rgb16 = Renderer::new().render_rgb16(&request, &cancel).unwrap();
     (rgba, rgb16)
+}
+
+#[test]
+fn raw_brilliance_detail_and_optics_survive_reopen_and_export_at_sixteen_bits() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = photo_testkit::write_dng(dir.path(), "capture.dng", 480, 320);
+    let original = std::fs::read(&file).unwrap();
+    let mut studio = Studio::new();
+    studio.import(vec![file.clone()]);
+    let photo = studio.ids()[0];
+    let canvas = CanvasView::Fit {
+        width: 480,
+        height: 320,
+    };
+    open_rendered(&mut studio, photo, canvas);
+    for (adj, value) in [
+        (Adj::Exposure, -0.65),
+        (Adj::Brilliance, 42.0),
+        (Adj::Contrast, 15.0),
+        (Adj::Shadows, 37.0),
+        (Adj::Highlights, -57.0),
+        (Adj::Whites, -23.0),
+        (Adj::Blacks, -13.0),
+        (Adj::Vibrance, 24.0),
+        (Adj::Saturation, -7.0),
+        (Adj::LensDistortion, 36.0),
+    ] {
+        studio.engine.adjust(adj, value).unwrap();
+    }
+    studio.engine.commit_edit().unwrap();
+    studio.engine.auto_denoise().unwrap();
+    let mut settings = studio.engine.develop_settings(photo).unwrap();
+    assert_eq!(settings.tone.brilliance, 42.0);
+    settings.detail.noise_reduction.luminance = 37.0;
+    settings.detail.noise_reduction.color = 59.0;
+    let geometry = photo_imaging::Geometry::from_settings(480, 320, &settings);
+    settings.crop.rect = Some(
+        geometry
+            .trimmed_crop(&settings.crop)
+            .expect("inset for the barrel correction"),
+    );
+    studio.engine.apply_settings(settings.clone()).unwrap();
+    studio.settle();
+    let (expected, deep) = direct(&file, &settings, None);
+    assert!(deep.width < 480 && deep.height < 320);
+    let frame = studio.engine.develop().unwrap().frame().unwrap();
+    assert_eq!(frame.version(), studio.engine.develop().unwrap().version());
+    assert!((frame.image().width, frame.image().height) == (deep.width, deep.height));
+    assert!(
+        frame.image().pixels == expected.pixels,
+        "full-quality preview differs from current settings"
+    );
+
+    let mut studio = studio.reopen();
+    assert_eq!(studio.engine.develop_settings(photo).unwrap(), settings);
+    let dest = dir.path().join("edited");
+    let task = studio
+        .engine
+        .start_export(
+            Target::Photos(vec![photo]),
+            ExportSettings {
+                location: Location {
+                    folder: Folder::Specific(dest.clone()),
+                    ..Location::default()
+                },
+                format: Format::Tiff {
+                    depth: BitDepth::Sixteen,
+                },
+                color_space: RgbSpace::Srgb,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    studio.settle();
+    let exported = &studio.engine.export_results(task).unwrap()[0];
+    let Ok(ExportOutcome::Written {
+        path,
+        width,
+        height,
+    }) = &exported.result
+    else {
+        panic!("{exported:?}")
+    };
+    assert_eq!(path.parent(), Some(dest.as_path()));
+    assert_eq!((*width, *height), (deep.width, deep.height));
+    let output = image::open(path).unwrap();
+    assert_eq!(output.color(), image::ColorType::Rgb16);
+    assert!(
+        output.to_rgb16().into_raw() == deep.pixels,
+        "export differs from the 16-bit develop render"
+    );
+    assert!(std::fs::read(&file).unwrap() == original);
+    assert!(!file.with_extension("xmp").exists());
 }
 
 #[test]

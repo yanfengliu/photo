@@ -51,7 +51,7 @@ pub const PROCESS_VERSION: u32 = 1;
 /// Bump it whenever the shape changes. The test
 /// `the_settings_json_shape_is_pinned_to_its_format` fails when the shape
 /// changes, and its message says to bump this and re-pin.
-pub const SETTINGS_FORMAT: u32 = 1;
+pub const SETTINGS_FORMAT: u32 = 2;
 
 /// Colour or black-and-white rendering.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]

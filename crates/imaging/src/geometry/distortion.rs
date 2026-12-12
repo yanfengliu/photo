@@ -70,6 +70,49 @@ impl Distortion {
         (self.centre_x + dx * gain, self.centre_y + dy * gain)
     }
 
+    /// Does a whole straight segment in the corrected frame sample the
+    /// source? A barrel correction can bow out between two valid corners.
+    pub(super) fn segment_inside(&self, from: (f64, f64), to: (f64, f64)) -> bool {
+        let (x, y) = (from.0 - self.centre_x, from.1 - self.centre_y);
+        let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+        let inside = |t: f64| {
+            let (sx, sy) = self.corrected_to_source(from.0 + dx * t, from.1 + dy * t);
+            let eps = super::INSIDE_TOLERANCE;
+            (-eps..=self.centre_x * 2.0 + eps).contains(&sx)
+                && (-eps..=self.centre_y * 2.0 + eps).contains(&sy)
+        };
+        if !inside(0.0) || !inside(1.0) {
+            return false;
+        }
+        if self.is_identity() {
+            return true;
+        }
+
+        // Both endpoints lie within the corner radius (the radial map is
+        // increasing and fixes that radius). So does their entire chord.
+        // Along it, gain = g0 + g1*t + g2*t². A source coordinate is a
+        // cubic, (p + d*t)*gain plus the centre. Check each stationary
+        // point from its quadratic derivative, including linear cases.
+        let k = self.coefficient * self.inverse_radius.powi(2);
+        let g0 = 1.0 + self.coefficient - k * (x * x + y * y);
+        let g1 = -2.0 * k * (x * dx + y * dy);
+        let g2 = -k * (dx * dx + dy * dy);
+        [(x, dx), (y, dy)].into_iter().all(|(p, d)| {
+            let (a, b, c) = (3.0 * d * g2, 2.0 * (d * g1 + p * g2), d * g0 + p * g1);
+            let check = |t: f64| !(0.0..1.0).contains(&t) || inside(t);
+            if a == 0.0 {
+                return b == 0.0 || check(-c / b);
+            }
+            let discriminant = b * b - 4.0 * a * c;
+            if discriminant <= 0.0 {
+                return true;
+            }
+            // Choose the sign that avoids subtracting nearly equal roots.
+            let q = -0.5 * (b + discriminant.sqrt().copysign(b));
+            check(q / a) && check(c / q)
+        })
+    }
+
     /// Inverse of [`Self::corrected_to_source`].
     pub(crate) fn source_to_corrected(&self, x: f64, y: f64) -> (f64, f64) {
         if self.is_identity() {

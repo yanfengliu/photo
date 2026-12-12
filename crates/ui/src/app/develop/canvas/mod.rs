@@ -192,6 +192,14 @@ pub(crate) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         if *side != Side::Before {
             shown = here;
         }
+        if tool.is_none()
+            && *side != Side::Before
+            && cx.ui.layout.right
+            && cx.ui.develop.tools.lens_grid
+            && cx.ui.develop.right_panels.is_open("Lens Corrections")
+        {
+            tools::lens::grid(&painter, mapping::to_points(placement.photo(), ppp));
+        }
         draw::labels(&painter, *rect, &placement, ppp, *side, paired);
     }
     cx.frames.shows = shown.into_shows(photo.id);

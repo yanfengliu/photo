@@ -10,6 +10,7 @@ use super::dialogs::{Dialog, ImportSettings};
 use super::library::compare::ComparePair;
 use super::library::filter_bar::FilterBarState;
 use super::library::{LeftState, RightState};
+use super::open;
 use crate::widgets::PanelGroup;
 
 /// The app's modules, as the module picker lists them.
@@ -206,6 +207,8 @@ pub(crate) struct UiState {
     pub(crate) right: RightState,
     pub(crate) record: RecordCache,
     pub(crate) dialog: Option<Dialog>,
+    /// The single file being opened, until it is ready to develop.
+    pub(crate) opening: Option<open::Request>,
     /// The Import dialog's choices, kept from one import to the next.
     pub(crate) import_settings: ImportSettings,
     /// The Export dialog's choices, kept from one export to the next;
@@ -247,6 +250,7 @@ impl Default for UiState {
             right: RightState::default(),
             record: RecordCache::default(),
             dialog: None,
+            opening: None,
             import_settings: ImportSettings::default(),
             export_settings: None,
             dismissed_export: None,

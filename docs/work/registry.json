@@ -250,6 +250,14 @@
     {
       "id": 13,
       "theme": "library-culling"
+    },
+    {
+      "id": 14,
+      "theme": "lightroom-import"
+    },
+    {
+      "id": 15,
+      "theme": "raw-develop"
     }
   ]
 }

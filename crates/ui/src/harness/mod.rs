@@ -151,6 +151,12 @@ impl<A: eframe::App + 'static> Harness<A> {
         self.run().map(drop)
     }
 
+    /// Drop files on the window together, as a single frame of native input.
+    pub fn drop_files(&mut self, files: Vec<egui::DroppedFileHandle>) -> Result<(), HarnessError> {
+        self.inner.input_mut().dropped_files = files;
+        self.run().map(drop)
+    }
+
     // ---- Pointer ----
 
     /// Move the pointer to `pos` without pressing anything.

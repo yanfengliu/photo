@@ -37,6 +37,7 @@ fn typical() -> DevelopSettings {
     let mut settings = DevelopSettings {
         tone: Tone {
             exposure: 0.35,
+            brilliance: 0.0,
             contrast: 20.0,
             highlights: -40.0,
             shadows: 30.0,

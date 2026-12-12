@@ -39,6 +39,26 @@ fn spread_of(image: &Rgba8Image, (x, y, w, h): (u32, u32, u32, u32)) -> f32 {
 }
 
 #[test]
+fn brilliance_adds_local_contrast_to_quiet_midtone_detail() {
+    // Equal-width strips of texture around perceptual middle grey.
+    let source = raster_linear(WIDTH, HEIGHT, |x, _| {
+        let v = if (x / 3) % 2 == 0 { 0.48_f32 } else { 0.52 };
+        [v.powf(2.2); 3]
+    });
+    let measure = |amount| {
+        spread_of(
+            &rendered(&source, &edit(|s| s.tone.brilliance = amount)),
+            (60, 80, 360, 160),
+        )
+    };
+    let (down, normal, up) = (measure(-100.0), measure(0.0), measure(100.0));
+    assert!(
+        up > normal * 1.04 && down < normal * 0.96,
+        "{down} {normal} {up}"
+    );
+}
+
+#[test]
 fn texture_clarity_and_sharpening_raise_and_lower_local_contrast() {
     let (_, source) = raster(WIDTH, HEIGHT);
     let base = rendered(&source, &DevelopSettings::default());

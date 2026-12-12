@@ -2,6 +2,15 @@
 
 One entry per version, newest first. Versions through 0.2.10 belong to the previous app and are in git history before commit `94bd2cf`.
 
+## 0.3.4 — 2026-12-11
+
+Open a RAW file directly in Develop. Drop one file, click **Open…**, or press **⌘O** on macOS or **Ctrl+O** on Windows. The original stays in its folder. Opening the same path again restores the catalog edit.
+
+- **Brilliance** balances dark and bright areas and changes local contrast. Find it under Basic in Develop and Quick Develop in the Library. Quick Develop also has Saturation.
+- **Lens Corrections** adds a grid, three-point distortion fitting and **Trim edges**. Mark three points along a curved edge that should be straight, then fit and fine-tune the result.
+- **Auto Denoise** estimates separate luminance and colour strengths, keeping your detail settings. Check the result with **Inspect 1:1**. Quick Develop measures each selected photo separately. Automatic batch adjustments show progress and can be cancelled.
+- **Saved edits** now use format 2. Existing edits open with Brilliance at zero. Reading an edit leaves it intact. Older builds protect settings written in format 2 from being overwritten. Use this version or newer to continue editing them.
+
 ## 0.3.3 — 2026-12-11
 
 Check sharpness and cull a sequence without leaving the Library. Existing catalogs and sidecars open unchanged.

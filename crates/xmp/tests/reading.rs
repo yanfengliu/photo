@@ -59,6 +59,7 @@ fn an_attribute_form_sidecar_yields_its_develop_settings_and_nothing_else() {
     };
     expected.tone = Tone {
         exposure: 0.35,
+        brilliance: 0.0,
         contrast: -12.0,
         highlights: -80.0,
         shadows: 45.0,

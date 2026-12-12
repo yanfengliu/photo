@@ -41,8 +41,8 @@
 //! for other applications to read. That mapping exchanges slider positions
 //! only: a number means the same slider on both sides, but every
 //! application renders it with its own math, so the same numbers do not
-//! promise the same picture. Local corrections, retouching and lens
-//! profiles are no part of it: they are not read and never written.
+//! promise the same picture. Brilliance, local corrections, retouching and
+//! lens profiles belong to the complete Photo settings only.
 //!
 //! On reading, `photo:Settings` wins whenever it is present; a sidecar
 //! without it has the Camera Raw properties laid over the starting settings
@@ -275,8 +275,8 @@ pub struct XmpData {
     ///
     /// Written twice: completely, as JSON in `photo:Settings`, and as the
     /// Camera Raw properties other applications read (everything but the
-    /// profile, the crop tool's aspect lock, healing spots and masks). On
-    /// reading, `photo:Settings` is authoritative whenever it is present,
+    /// profile, Brilliance, the crop tool's aspect lock, healing spots and
+    /// masks). On reading, `photo:Settings` is authoritative whenever it is present,
     /// even if the Camera Raw properties beside it were changed since; only
     /// a sidecar without it is read through the Camera Raw properties, laid
     /// over the starting settings for the kind of file.

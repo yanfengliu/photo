@@ -7,8 +7,8 @@
 //! decided by whichever application renders it. Nothing here makes this
 //! application's rendering match another's.
 //!
-//! Local corrections, retouching and lens profiles are outside the mapping:
-//! they are not read, and they are never written.
+//! Brilliance, local corrections, retouching and lens profiles travel in
+//! Photo's complete settings only. Leave foreign properties untouched.
 
 use std::borrow::Cow;
 
@@ -352,8 +352,9 @@ mod tests {
     use super::*;
 
     /// Adjustments that travel outside the table: white balance with its
-    /// preset, the crop angle with the crop rectangle.
-    const ELSEWHERE: [Adj; 3] = [Adj::Temperature, Adj::Tint, Adj::CropAngle];
+    /// preset, the crop angle with the crop rectangle, and Brilliance
+    /// in photo:Settings alone (checked in tests/round_trip.rs).
+    const ELSEWHERE: [Adj; 4] = [Adj::Temperature, Adj::Tint, Adj::CropAngle, Adj::Brilliance];
 
     #[test]
     fn every_adjustment_is_mapped_exactly_once_or_handled_elsewhere() {

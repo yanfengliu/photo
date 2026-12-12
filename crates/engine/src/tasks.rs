@@ -29,6 +29,8 @@ pub enum TaskKind {
     SaveMetadata,
     /// Reading XMP sidecars back into the catalog.
     ReadMetadata,
+    /// Measuring automatic Quick Develop settings on the selection.
+    AutoDevelop,
     /// Exporting photos as image files.
     Export,
 }

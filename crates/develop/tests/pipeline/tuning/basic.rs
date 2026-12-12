@@ -28,6 +28,7 @@ pub fn recipe() -> DevelopSettings {
     edit(|s| {
         s.tone = Tone {
             exposure: 0.30,
+            brilliance: 0.0,
             contrast: 6.0,
             highlights: -100.0,
             shadows: 100.0,

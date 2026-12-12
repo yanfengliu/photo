@@ -31,11 +31,12 @@ fn a_write_protected_catalog_says_why_and_every_editing_control_is_off() -> Test
     ));
     assert!(shows(&harness, "Read only"));
 
-    for slider in ["Exposure", "Temp", "Shadows", "Texture"] {
+    for slider in ["Exposure", "Brilliance", "Temp", "Shadows", "Texture"] {
         assert!(harness.control(Role::Slider, slider)?.disabled, "{slider}");
     }
     for button in [
         "Auto Tone",
+        "Guided Distortion",
         "Reset",
         "Previous",
         "Paste",

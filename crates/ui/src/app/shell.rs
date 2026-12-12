@@ -9,8 +9,8 @@ use photo_engine::{ExportOutcome, TaskKind, TaskState};
 
 use super::Cx;
 use super::actions::Action;
-use super::dispatch;
 use super::state::Module;
+use super::{dispatch, open};
 use crate::theme::{self, palette, space};
 use crate::widgets::{Icon, IconButton};
 
@@ -92,6 +92,8 @@ pub(crate) fn top_bar(ui: &mut Ui, cx: &mut Cx<'_>) {
                     .color(palette::TEXT_STRONG);
                 ui.label(name);
                 ui.add_space(space::LG);
+                open::button(ui, cx, Button::new("Open…"));
+                ui.add_space(space::MD);
                 activity(ui, cx);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let (icon, label) = Edge::Top.button(true);
@@ -99,6 +101,9 @@ pub(crate) fn top_bar(ui: &mut Ui, cx: &mut Cx<'_>) {
                         cx.ui.layout.top_bar = false;
                     }
                     ui.add_space(space::LG);
+                    if cx.ui.opening.is_some() {
+                        ui.disable();
+                    }
                     module_picker(ui, cx);
                 });
             });
@@ -146,7 +151,13 @@ fn activity(ui: &mut Ui, cx: &mut Cx<'_>) {
         .cloned()
         .collect();
     for task in running {
-        ui.label(RichText::new(&task.label).color(palette::TEXT_DIM).small());
+        let opening = cx.ui.opening.as_ref().and_then(open::Request::task) == Some(task.id);
+        let label = if opening {
+            "Opening photo…"
+        } else {
+            &task.label
+        };
+        ui.label(RichText::new(label).color(palette::TEXT_DIM).small());
         let fraction = if task.total == 0 {
             0.0
         } else {
@@ -159,7 +170,11 @@ fn activity(ui: &mut Ui, cx: &mut Cx<'_>) {
                 .desired_height(12.0)
                 .text(RichText::new(text).small()),
         );
-        let cancel = format!("Cancel {}", task.label);
+        let cancel = if opening {
+            "Cancel opening photo".to_owned()
+        } else {
+            format!("Cancel {}", task.label)
+        };
         if ui
             .add(IconButton::new(Icon::Close, &cancel).side(18.0))
             .clicked()

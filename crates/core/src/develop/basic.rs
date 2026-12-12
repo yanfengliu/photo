@@ -89,6 +89,8 @@ pub struct WhiteBalance {
 #[serde(default)]
 pub struct Tone {
     pub exposure: f32,
+    /// Balance dark and bright areas and add midtone detail.
+    pub brilliance: f32,
     pub contrast: f32,
     pub highlights: f32,
     pub shadows: f32,

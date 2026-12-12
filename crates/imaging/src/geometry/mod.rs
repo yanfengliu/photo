@@ -3,8 +3,10 @@
 
 mod crop;
 mod distortion;
+mod fit;
 mod matrix;
 mod perspective;
+mod trim;
 
 use photo_core::develop::{
     Crop, CropRect, DevelopSettings, LensCorrections, Orientation, Transform,
@@ -186,6 +188,16 @@ impl Geometry {
     pub fn out_to_src(&self, p: Point) -> Point {
         let (x, y) = self.map_out_to_src(f64::from(p.x), f64::from(p.y));
         Point::new(x as f32, y as f32)
+    }
+
+    /// Estimate the absolute Distortion slider value that straightens an edge.
+    /// Mark three well-separated points along it in any order, in source pixels
+    /// as returned by [`Self::out_to_src`]. The result is rounded to a slider step.
+    ///
+    /// Returns `None` for marks outside the source or when no single reliable
+    /// correction exists, for example on a line through the image centre.
+    pub fn fit_distortion(&self, points: [Point; 3]) -> Option<f32> {
+        fit::fit_distortion(self.source_size, points)
     }
 
     /// The output position at which source position `p` is shown.

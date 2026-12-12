@@ -4,17 +4,27 @@ A catalog-based, non-destructive photo organiser and raw developer for macOS and
 
 Photo is an independent project. It is not affiliated with Adobe, uses none of Adobe's code, artwork or names, and does not aim for pixel-identical output: slider names, ranges and `crs:` XMP values follow shared conventions, while the rendering math is its own and is documented with its real sources.
 
-> Status: under construction. Version 0.3.3 adds full-resolution focus checks and Auto Advance to the Library. Both modules work end to end, from import to export. It has been run on synthetic test photos and on one real camera RAW (a Sony A7R V file), which at default settings renders within about a quarter stop of the camera's own JPEG. The previous app (an iced GPU viewer, v0.2.10) is preserved in history at commit `94bd2cf`. See [the plan](docs/work/12_lightroom-workflow-restart/plan.md) and [the design](docs/work/12_lightroom-workflow-restart/design.md) for what is being built and in what order.
+> Photo 0.3.4 is under development. You can open a single RAW, adjust a photo or a selection, and export a finished file. The RAW workflow has been exercised with synthetic DNGs and [public Sony A7R V samples](https://raw.pixls.us/). See the [changelog](docs/changelog.md) for compatibility notes.
 
 ## Feature overview
 
-| Area | State at 0.3.3 |
+| Area | State at 0.3.4 |
 | --- | --- |
 | Library module: import, grid, 1:1 loupe, Auto Advance, compare, survey, filter bar, catalog, folders, collections and smart collections, keywords, metadata, Quick Develop, undo | Working |
 | Develop module: Basic, Tone Curve, Color Mixer, Color Grading, Detail, Lens Corrections, Transform, Effects and Calibration panels; crop and straighten, healing, linear, radial and brush masks; before and after, clipping, history, snapshots, presets, copy and paste | Working |
 | Export: JPEG, PNG and TIFF, resizing, colour space, name templates, output sharpening, metadata choices, a text watermark, export presets | Working, reviewed by one model |
 | Catalog (SQLite) and XMP sidecars | Working, reviewed by two models |
 | Agent harness (`photo --harness`, `harnessctl`): drives the real app headlessly and measures what it shows | Working; see [the guide](docs/guides/agent-harness.md) |
+
+## Editing a RAW photo
+
+1. Drop a file onto Photo, choose **Open…** or press **⌘O** on macOS or **Ctrl+O** on Windows. Photo adds the file in place and switches to Develop. Reopening an existing original returns to its catalog edit, even if a filter hid the photo. Use **Import** for a folder.
+2. In **Basic**, start with white balance and Exposure. Positive **Brilliance** lifts dark areas, holds back bright ones and adds local contrast near middle grey. Negative values reverse the effect. **Auto Tone** keeps Brilliance and Contrast. Adjust Highlights, Shadows, Whites, Blacks, Vibrance and Saturation separately. Double-click a slider to reset it.
+3. For a bowed horizon or building edge, open **Lens Corrections** and choose **Guide…**. Mark the ends and middle of one long edge in order, following its curve. Choose an edge away from the centre. Drag any point to refine it and click **Fit line**. Check the grid, fine-tune the slider, and use **Trim edges** to crop away stretched borders. **Done** records the whole correction in one step. **Esc** discards it. Use Transform for converging lines.
+4. In **Detail**, choose **Inspect 1:1** and **Auto Denoise**. Photo estimates luminance and colour noise on the decoded original and sets the two strengths. Adjust them to taste while checking fine detail. **Fit photo** returns to the full view. In the Library, **Quick Develop** can measure each selected photo separately. You can cancel the batch before it applies.
+5. Choose **Export…** for a finished JPEG, PNG or TIFF. Use 16-bit TIFF or PNG to retain more precision for further editing.
+
+**Compatibility.** Photo reads older catalog edits, history, presets, snapshots and sidecars with Brilliance at zero. Edits saved with 0.3.4 use settings format 2. Older builds cannot edit those settings. Photo keeps Brilliance in its own XMP data. Other editors may only read the shared controls.
 
 ## Culling a shoot
 
@@ -75,7 +85,6 @@ crates/
   testkit/           photo-testkit: synthetic test fixtures
 docs/
   architecture/      ARCHITECTURE.md, decisions.md, drift-log.md
-  devlog/            summary.md and dated detailed logs
   guides/            agent-harness.md: driving the app from a script and reading what it measures
   work/              one numbered folder per piece of work: plan, design, review rounds
   policies/          local-rules.md: the owner's rules specific to this repository

@@ -1,16 +1,47 @@
-//! The panels that are sliders alone: Detail (sharpening and noise
+//! The Detail panel (sharpening and noise
 //! reduction), Lens Corrections, Transform, Effects (post-crop vignette and
 //! grain) and Calibration.
 
-use egui::Ui;
+use egui::{Button, Ui};
 use photo_core::develop::Adj;
 
-use super::{Editing, WIDE_LABEL, heading, slider, sliders, sliders_in};
+use super::super::actions::DevelopAction;
+use super::super::canvas::{self, CanvasZoom};
+use super::super::tools::{self, Tool, ToolKey};
+use super::{Editing, WIDE_LABEL, caption, heading, slider, sliders, sliders_in};
 use crate::app::Cx;
+use crate::app::actions::Action;
 
 /// The Detail panel.
 pub(super) fn detail(ui: &mut Ui, cx: &mut Cx<'_>, editing: &Editing) {
-    heading(ui, "Sharpening");
+    caption(ui, "Sharpening", |ui| {
+        let checking = cx.ui.develop.canvas.zoom == CanvasZoom::OneToOne;
+        let inspect =
+            Button::selectable(checking, if checking { "Fit photo" } else { "Inspect 1:1" })
+                .small();
+        if ui
+            .add_enabled(
+                editing.decoded && cx.ui.develop.tools.open != Some(Tool::Crop),
+                inspect,
+            )
+            .accessible_name(if checking {
+                "Fit photo after inspection"
+            } else {
+                "Inspect detail at 1:1"
+            })
+            .on_hover_text("Check detail and noise at one image pixel per screen pixel")
+            .clicked()
+        {
+            canvas::set_zoom(
+                cx,
+                if checking {
+                    CanvasZoom::Fit
+                } else {
+                    CanvasZoom::OneToOne
+                },
+            );
+        }
+    });
     sliders(
         ui,
         cx,
@@ -23,7 +54,13 @@ pub(super) fn detail(ui: &mut Ui, cx: &mut Cx<'_>, editing: &Editing) {
         ],
         Some("Sharpening"),
     );
-    heading(ui, "Noise Reduction");
+    caption(ui, "Noise Reduction", |ui| {
+        if ui.add_enabled(editing.decoded, Button::new("Auto Denoise").small())
+            .on_hover_text("Measure noise in the full-size photo and set Luminance and Color. The detail sliders stay as they are.")
+            .clicked() {
+            cx.act(Action::Develop(DevelopAction::AutoDenoise));
+        }
+    });
     slider(ui, cx, editing, Adj::NoiseLuminance, Some("Noise"));
     sliders(
         ui,
@@ -44,8 +81,23 @@ pub(super) fn detail(ui: &mut Ui, cx: &mut Cx<'_>, editing: &Editing) {
 
 /// The Lens Corrections panel.
 pub(super) fn lens(ui: &mut Ui, cx: &mut Cx<'_>, editing: &Editing) {
-    heading(ui, "Distortion");
-    slider(ui, cx, editing, Adj::LensDistortion, Some("Lens"));
+    if cx.ui.develop.tools.open != Some(Tool::Lens) {
+        caption(ui, "Distortion", |ui| {
+            if ui
+                .add_enabled(editing.decoded, Button::new("Guide…").small())
+                .accessible_name("Guide distortion")
+                .on_hover_text("Mark three points along a straight edge on the photo")
+                .clicked()
+            {
+                tools::press(cx, ToolKey::Lens);
+            }
+        });
+        slider(ui, cx, editing, Adj::LensDistortion, Some("Lens"));
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut cx.ui.develop.tools.lens_grid, "Show grid");
+            tools::lens::trim_button(ui, cx, editing, false);
+        });
+    }
     heading(ui, "Vignetting");
     slider(ui, cx, editing, Adj::LensVignetting, Some("Lens"));
     slider(

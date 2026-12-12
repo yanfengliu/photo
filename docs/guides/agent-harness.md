@@ -92,6 +92,10 @@ Click "Auto Advance" in Grid or Loupe. Use `key` with P, X, U or a digit to mark
 
 ## The Develop tools
 
+Open a RAW with `open`, then `wait_idle` and press `d` if needed. Use `set_slider` on "Brilliance" in Basic. In Detail, click "Inspect detail at 1:1" and "Auto Denoise", wait for the render and read "Noise Luminance" and "Noise Color". Click "Fit photo after inspection" to return. The native file picker is replaced by a chooser in UI tests.
+
+Click "Guided Distortion" in the tool strip or "Guide distortion" inside Lens Corrections. Click three canvas positions along a bowed edge. Drag a point to refine it. "Fit line" is available only for a usable fit. "Guide Distortion" is the tool slider. "Trim edges" is available when an inset can remove repeated edge pixels. Use "Done" or `escape` and inspect the history. Outside the tool, Lens Corrections has "Lens Distortion" and "Show grid".
+
 Crop, healing and masking are driven with the same commands, the way a user drives them. A key or a button of the tool strip under the histogram opens a tool: `r` or "Crop", `q` or "Healing", `m` or "Linear gradient mask", `m` with `shift` or "Radial gradient mask", `k` or "Brush mask". `enter` (or the panel's "Done") records what the tool changed as one history step, `escape` (or "Discard") drops it, and opening another tool or moving a panel's slider records the open tool's step first. `o` shows and hides the selected mask's red overlay, `x` swaps the crop's orientation, `delete` removes the selected spot or mask.
 
 The tool's panel is under the strip, and its controls are found by name like any others: "Crop aspect", "Lock aspect", "Swap", "Crop Angle", "Straighten", "Rotate left", "Rotate right", "Flip horizontal", "Flip vertical", "Reset Crop"; "Heal", "Clone", "Spot Size", "Spot Feather", "Spot Opacity", "Delete Spot"; "Mask name", "Invert mask", "Show mask overlay", "Delete Mask", "Add", "Subtract", "Remove Shape", "Mask Amount", "Mask Exposure" and the other "Mask …" sliders, "Radial Feather", "Invert radial", "Brush Size", "Brush Feather", "Brush Flow". `observe` lists what is there.
@@ -158,7 +162,7 @@ One JSON object per line in `<run-dir>/findings.jsonl`:
 
 `severity` is `blocker`, `high`, `medium` or `low`. `category` is `value_range` (clipping, crushing, ranges), `tuning_diff` (a control behaves unlike its reference), `parity` (two paths that should agree do not), `ui_state` (the UI shows something other than what the engine holds), `crash` or `ux`. `observed` and `expected` are sentences. `evidence` lists objects with `kind` (`screenshot`, `render`, `stats`, `compare`, `state`), an optional `path` relative to the run directory, and a `note`. `verification_status` is `unverified`, `verified` or `refuted`; `verification_method` (optional) is `rerun`, `stats`, `screenshot` or `human`. `next_action` is `proposal_only`, `retune_math`, `fix_app`, `add_regression`, `improve_harness` or `backlog`.
 
-Run directories stay local and ignored. What lasts goes into the repository as regression tests, fixes and devlog lines.
+Run directories stay local and ignored. What lasts goes into the repository as regression tests, fixes and work records.
 
 ## Gotchas
 

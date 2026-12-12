@@ -64,6 +64,23 @@ fn exposure_brightens_and_darkens_every_tone() {
 }
 
 #[test]
+fn brilliance_opens_darker_tones_and_tames_bright_ones_in_both_directions() {
+    let source = wedge();
+    for sign in [-1.0, 1.0] {
+        let moved = shifts(&source, &edit(|s| s.tone.brilliance = sign * 100.0));
+        assert!(
+            moved[1] * sign > 0.07 && moved[3] * sign < -0.045,
+            "{moved:?}"
+        );
+        assert!(
+            moved[0].abs() < 0.025 && moved[4].abs() < 0.001,
+            "{moved:?}"
+        );
+        assert!(moved[2].abs() < moved[1].abs() * 0.5, "{moved:?}");
+    }
+}
+
+#[test]
 fn contrast_spreads_the_tones_around_middle_grey() {
     let source = wedge();
     let more = shifts(&source, &edit(|s| s.tone.contrast = 60.0));

@@ -79,6 +79,7 @@ pub(crate) fn shortcut(cx: &mut Cx<'_>, ctx: &egui::Context, shortcut: Shortcut)
         Shortcut::Overlay => tools::toggle_overlay(cx),
         Shortcut::Export => dialogs::open_export(cx),
         Shortcut::VirtualCopy => cx.act(Action::CreateVirtualCopies(target)),
+        Shortcut::OpenPhoto => super::open::pick(cx, ctx),
         Shortcut::Import => dialogs::open_import(cx),
         Shortcut::New if in_develop => dialogs::open_new_snapshot(cx),
         Shortcut::New => dialogs::open_new_collection(cx, None),

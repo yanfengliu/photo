@@ -45,6 +45,8 @@ pub enum Icon {
     Crop,
     /// The healing tool.
     Heal,
+    /// Three guide points on a bowed edge.
+    Lens,
     /// A linear (graduated) mask.
     LinearMask,
     /// A radial mask.
@@ -105,7 +107,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, in declaration order.
-    pub const ALL: [Self; 43] = [
+    pub const ALL: [Self; 44] = [
         Self::Grid,
         Self::Loupe,
         Self::Compare,
@@ -121,6 +123,7 @@ impl Icon {
         Self::FlipVertical,
         Self::Crop,
         Self::Heal,
+        Self::Lens,
         Self::LinearMask,
         Self::RadialMask,
         Self::Brush,
@@ -169,6 +172,7 @@ impl Icon {
             Self::FlipVertical => "Flip vertical",
             Self::Crop => "Crop",
             Self::Heal => "Heal",
+            Self::Lens => "Guided distortion",
             Self::LinearMask => "Linear mask",
             Self::RadialMask => "Radial mask",
             Self::Brush => "Brush",

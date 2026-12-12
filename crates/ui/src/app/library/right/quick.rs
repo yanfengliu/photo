@@ -1,7 +1,7 @@
 //! Quick Develop: relative edits to the selected photos from the Library
 //! (the active photo when none is selected): a white-balance preset, Auto
-//! Tone, steps up and down for exposure (a third of a stop and a stop) and
-//! for contrast, highlights, shadows, whites, blacks, clarity and vibrance,
+//! Tone, Auto Denoise, steps for exposure (a third of a stop and a stop) and
+//! brilliance, contrast, highlights, shadows, whites, blacks, clarity, vibrance, saturation,
 //! and Reset All. Each click is one step that undo takes back.
 
 use egui::{Button, ComboBox, RichText, Ui, vec2};
@@ -17,8 +17,9 @@ use crate::theme::{palette, size, space};
 use crate::widgets::{Icon, IconButton};
 
 /// The adjustments Quick Develop steps, with the small and the large step.
-const STEPS: [(Adj, f32, f32); 8] = [
+const STEPS: [(Adj, f32, f32); 10] = [
     (Adj::Exposure, 1.0 / 3.0, 1.0),
+    (Adj::Brilliance, 5.0, 20.0),
     (Adj::Contrast, 5.0, 20.0),
     (Adj::Highlights, 5.0, 20.0),
     (Adj::Shadows, 5.0, 20.0),
@@ -26,6 +27,7 @@ const STEPS: [(Adj, f32, f32); 8] = [
     (Adj::Blacks, 5.0, 20.0),
     (Adj::Clarity, 5.0, 20.0),
     (Adj::Vibrance, 5.0, 20.0),
+    (Adj::Saturation, 5.0, 20.0),
 ];
 
 /// Width of the label column.
@@ -62,12 +64,22 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     ui.add_enabled_ui(editable, |ui| {
         white_balance(ui, cx, active);
         ui.horizontal(|ui| {
-            label(ui, "Tone Control");
+            label(ui, "Auto");
             if ui
                 .add(Button::new("Auto Tone").min_size(vec2(0.0, size::ROW)))
                 .clicked()
             {
                 cx.act(Action::Develop(DevelopAction::QuickAutoTone(
+                    target.clone(),
+                )));
+            }
+            if ui
+                .add(Button::new("Denoise").min_size(vec2(0.0, size::ROW)))
+                .accessible_name("Auto Denoise")
+                .on_hover_text("Measure the noise separately in each selected photo")
+                .clicked()
+            {
+                cx.act(Action::Develop(DevelopAction::QuickAutoDenoise(
                     target.clone(),
                 )));
             }

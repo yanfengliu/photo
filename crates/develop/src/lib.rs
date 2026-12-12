@@ -45,6 +45,7 @@
 #![warn(missing_docs)]
 
 mod analysis;
+mod auto_denoise;
 mod auto_tone;
 mod cancel;
 mod denoise;
@@ -65,6 +66,7 @@ mod source;
 mod white_balance;
 
 pub use analysis::{Analysis, REDUCTION_EDGE};
+pub use auto_denoise::auto_denoise;
 pub use auto_tone::{auto_tone, tone_curve_sampler};
 pub use cancel::CancelToken;
 pub use geometry::{actual_size_view, fit_view, geometry, output_size, scaled_view};

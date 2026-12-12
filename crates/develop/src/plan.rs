@@ -65,7 +65,11 @@ impl Plan {
         let long_edge = width.max(height) as f32;
         let denoise = Denoise::new(&settings.detail.noise_reduction, masks, footprint);
         let dehaze = finite_or_zero(settings.presence.dehaze);
-        let clarity = finite_or_zero(settings.presence.clarity);
+        // Brilliance also lifts local midtone detail. Combine the two
+        // strengths here so there is one edge-aware pass and the saved
+        // Clarity slider stays independent.
+        let brilliance = finite_or_zero(settings.tone.brilliance).clamp(-100.0, 100.0);
+        let clarity = finite_or_zero(settings.presence.clarity) + 0.32 * brilliance;
         let needs = Needs {
             base: pipeline.tone_needs_base(),
             dehaze: dehaze != 0.0 || masks.dehaze,

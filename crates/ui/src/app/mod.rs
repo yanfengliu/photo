@@ -20,7 +20,7 @@ mod state;
 mod text;
 mod textures;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -62,6 +62,8 @@ pub struct PhotoApp {
     holding: bool,
     /// How a folder is shown to the user (see [`PhotoApp::set_reveal`]).
     reveal: Box<dyn Fn(&Path)>,
+    /// The native window installs its picker. Headless apps cancel by default.
+    pick_photo: Box<dyn FnMut() -> Option<PathBuf>>,
 }
 
 /// What a part of the window draws with: the engine, the presentation
@@ -114,6 +116,7 @@ impl PhotoApp {
             generation: 0,
             holding: false,
             reveal: Box::new(reveal::in_file_manager),
+            pick_photo: Box::new(|| None),
         }
     }
 
@@ -139,6 +142,12 @@ impl PhotoApp {
     /// folder instead of opening a window.
     pub fn set_reveal(&mut self, reveal: impl Fn(&Path) + 'static) {
         self.reveal = Box::new(reveal);
+    }
+
+    /// Choose one photo for Open, or return `None` when cancelled. The
+    /// desktop supplies a native picker. Tests can supply a choice instead.
+    pub fn set_photo_picker(&mut self, pick: impl FnMut() -> Option<PathBuf> + 'static) {
+        self.pick_photo = Box::new(pick);
     }
 
     /// The engine, to read what it holds: the photo list, the selection,
@@ -404,17 +413,22 @@ impl eframe::App for PhotoApp {
             self.generation += 1;
             ctx.request_repaint();
         }
+        self.poll_open_photo(&ctx);
         self.textures.begin_frame(ctx.cumulative_frame_nr());
 
         // Shortcuts act before anything is drawn, so the frame they are
         // pressed in already shows what they did.
-        if self.ui.dialog.is_none() && !ctx.text_edit_focused() {
+        if ui.is_enabled() && self.ui.dialog.is_none() && !ctx.text_edit_focused() {
             let mut cx = self.cx();
+            open::dropped(&mut cx, &ctx);
             let scope = input::Scope {
                 module: cx.ui.module,
                 tool: cx.ui.develop.tools.open,
             };
             for shortcut in input::take_shortcuts(&ctx, scope) {
+                if cx.ui.opening.is_some() {
+                    break;
+                }
                 dispatch::shortcut(&mut cx, &ctx, shortcut);
             }
         }
@@ -427,6 +441,18 @@ impl eframe::App for PhotoApp {
         let work_area = {
             let mut cx = self.cx();
             shell::top_bar(ui, &mut cx);
+            // Let the click that requests Open commit any text field it
+            // leaves. Once the import starts, its result will change the
+            // active photo, so pause commands until it finishes.
+            if cx
+                .ui
+                .opening
+                .as_ref()
+                .and_then(open::Request::task)
+                .is_some()
+            {
+                ui.disable();
+            }
             let work_area = match cx.ui.module {
                 Module::Library => library::show(ui, &mut cx),
                 Module::Develop => develop::show(ui, &mut cx),

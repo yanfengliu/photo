@@ -31,6 +31,7 @@ pub(crate) enum DevelopAction {
     ShowMaskOverlay(Option<usize>),
     AutoTone,
     AutoWhiteBalance,
+    AutoDenoise,
     PickWhiteBalance(Point),
     SetBefore(Option<BeforeSettings>),
     PreviewPreset(Option<PresetKey>, u32, u32),
@@ -59,6 +60,7 @@ pub(crate) enum DevelopAction {
     QuickAdjust(Target, Adj, f32),
     QuickWhiteBalance(Target, WbPreset),
     QuickAutoTone(Target),
+    QuickAutoDenoise(Target),
 }
 
 impl DevelopAction {
@@ -84,6 +86,7 @@ impl DevelopAction {
             Self::ShowMaskOverlay(mask) => engine.show_mask_overlay(mask)?,
             Self::AutoTone => engine.auto_tone()?,
             Self::AutoWhiteBalance => engine.auto_white_balance()?,
+            Self::AutoDenoise => engine.auto_denoise()?,
             Self::PickWhiteBalance(at) => {
                 if !engine.pick_white_balance(at)? {
                     return Err(EngineError::NotEditable(
@@ -122,6 +125,7 @@ impl DevelopAction {
                 engine.quick_white_balance(target, preset)?;
             }
             Self::QuickAutoTone(target) => engine.quick_auto_tone(target)?,
+            Self::QuickAutoDenoise(target) => engine.quick_auto_denoise(target)?,
         }
         Ok(())
     }
@@ -138,6 +142,7 @@ impl DevelopAction {
                 | Self::Apply(_)
                 | Self::AutoTone
                 | Self::AutoWhiteBalance
+                | Self::AutoDenoise
                 | Self::PickWhiteBalance(_)
                 | Self::ApplyPreset(..)
                 | Self::ApplySnapshot(..)
@@ -149,6 +154,7 @@ impl DevelopAction {
                 | Self::QuickAdjust(..)
                 | Self::QuickWhiteBalance(..)
                 | Self::QuickAutoTone(_)
+                | Self::QuickAutoDenoise(_)
         )
     }
 
@@ -167,6 +173,7 @@ impl DevelopAction {
             Self::ShowMaskOverlay(_) => "Could not show the mask",
             Self::AutoTone | Self::QuickAutoTone(_) => "Could not set the tone automatically",
             Self::AutoWhiteBalance => "Could not set the white balance automatically",
+            Self::AutoDenoise | Self::QuickAutoDenoise(_) => "Could not measure noise",
             Self::PickWhiteBalance(_) => "Could not pick the white balance",
             Self::PreviewPreset(..) => "Could not preview the preset",
             Self::ApplyPreset(..) => "Could not apply the preset",

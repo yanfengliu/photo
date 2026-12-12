@@ -132,8 +132,7 @@ pub struct Engine {
     pub(crate) clipboard: Option<SettingsClipboard>,
     /// The photo active, or open in Develop, before the current one.
     pub(crate) previous_active: Option<PhotoId>,
-    pub(crate) autos: HashMap<u64, AutoRun>,
-    pub(crate) next_auto: u64,
+    pub(crate) autos: HashMap<TaskId, AutoRun>,
     /// Displayed sizes of photos, each with the develop version it is for.
     pub(crate) shapes: Lru<PhotoId, (u64, (u32, u32))>,
     /// How long, in all, closing waits for a catalog it cannot write.
@@ -189,7 +188,6 @@ impl Engine {
             clipboard: None,
             previous_active: None,
             autos: HashMap::new(),
-            next_auto: 0,
             shapes: Lru::new(SHAPES_MEMORY),
             closing_patience: closing::CLOSING_PATIENCE,
             wake,

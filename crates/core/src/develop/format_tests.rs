@@ -17,9 +17,8 @@ use crate::geom::Point;
 /// The format and the FNV-1a hash of the shape it names. When the test below
 /// fails, bump [`SETTINGS_FORMAT`] and replace both numbers here with the
 /// ones its message prints.
-/// (Re-pinned at format 1 when the gate began recording nested string
-/// values; the stored shape itself did not change.)
-const PINNED: (u32, u64) = (1, 0x4cae_c224_af68_5818);
+/// Format 2 adds Brilliance. Format 1 reads with a zero amount.
+const PINNED: (u32, u64) = (2, 0x0868_7258_4fb5_e1cb);
 
 /// Settings that use every field, every field-carrying enum variant and every
 /// optional value, so their JSON holds every key the format can contain.

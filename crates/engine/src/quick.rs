@@ -13,29 +13,108 @@ use crate::engine::{Engine, JobFailure};
 use crate::error::EngineError;
 use crate::jobs::Lane;
 use crate::stamp::Stamp;
+use crate::tasks::{TaskId, TaskKind, TaskState};
 
 /// What an automatic Quick Develop run computes for each photo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Auto {
     Tone,
     WhiteBalance,
+    Denoise,
 }
 
 impl Auto {
     fn label(self) -> &'static str {
         match self {
             Self::Tone => "Quick Develop: Auto Tone",
+            Self::Denoise => "Quick Develop: Auto Denoise",
             Self::WhiteBalance => "Quick Develop: White Balance Auto",
         }
     }
 
-    fn apply(self, source: &Source, settings: &DevelopSettings) -> DevelopSettings {
-        let mut next = settings.clone();
+    fn activity(self) -> &'static str {
         match self {
-            Self::Tone => next.tone = photo_develop::auto_tone(source, settings),
-            Self::WhiteBalance => next.white_balance = photo_develop::auto_white_balance(source),
+            Self::Tone => "Adjusting tone",
+            Self::WhiteBalance => "Balancing colour",
+            Self::Denoise => "Measuring noise",
         }
-        next
+    }
+
+    fn measure(self, source: &Source, settings: &DevelopSettings) -> Measured {
+        match self {
+            Self::Tone => Measured::Tone(photo_develop::auto_tone(source, settings)),
+            Self::WhiteBalance => Measured::Balance(photo_develop::auto_white_balance(source)),
+            Self::Denoise => {
+                let noise = photo_develop::auto_denoise(source, settings);
+                Measured::Noise {
+                    input: NoiseInput::of(settings),
+                    luminance: noise.luminance,
+                    color: noise.color,
+                }
+            }
+        }
+    }
+}
+
+/// Inputs which invalidate a measurement or indicate the photographer
+/// has already set the amounts manually since it was requested.
+#[derive(PartialEq)]
+struct NoiseInput {
+    balance: WhiteBalance,
+    vignetting: f32,
+    midpoint: f32,
+    luminance: f32,
+    color: f32,
+}
+
+impl NoiseInput {
+    fn of(settings: &DevelopSettings) -> Self {
+        let noise = settings.detail.noise_reduction;
+        Self {
+            balance: settings.white_balance,
+            vignetting: settings.lens.vignetting,
+            midpoint: settings.lens.vignetting_midpoint,
+            luminance: noise.luminance,
+            color: noise.color,
+        }
+    }
+}
+
+/// Keep the measured values only, without holding a selection's copies
+/// of every brush stroke and mask while the other jobs finish.
+enum Measured {
+    Tone(Tone),
+    Balance(WhiteBalance),
+    Noise {
+        input: NoiseInput,
+        luminance: f32,
+        color: f32,
+    },
+}
+
+impl Measured {
+    fn apply(&self, current: &mut DevelopSettings) {
+        match self {
+            // Keep the contrast the photo has now.
+            Self::Tone(tone) => {
+                current.tone = Tone {
+                    contrast: current.tone.contrast,
+                    brilliance: current.tone.brilliance,
+                    ..*tone
+                }
+            }
+            Self::Balance(balance) => current.white_balance = *balance,
+            Self::Noise {
+                input,
+                luminance,
+                color,
+            } => {
+                if NoiseInput::of(current) == *input {
+                    current.detail.noise_reduction.luminance = *luminance;
+                    current.detail.noise_reduction.color = *color;
+                }
+            }
+        }
     }
 }
 
@@ -43,9 +122,7 @@ impl Auto {
 pub(crate) struct AutoRun {
     auto: Auto,
     photos: Vec<PhotoId>,
-    waiting: usize,
-    computed: HashMap<PhotoId, DevelopSettings>,
-    failures: usize,
+    computed: HashMap<PhotoId, Measured>,
 }
 
 impl Engine {
@@ -123,24 +200,38 @@ impl Engine {
         self.start_auto(&target, Auto::Tone)
     }
 
+    /// Measure noise separately for each photo. Commit all results at
+    /// once when the background task finishes. Cancelling drops all of them.
+    pub fn quick_auto_denoise(&mut self, target: Target) -> Result<(), EngineError> {
+        self.start_auto(&target, Auto::Denoise)
+    }
+
     fn start_auto(&mut self, target: &Target, auto: Auto) -> Result<(), EngineError> {
         let photos = self.resolve(target);
         let editable = self.editable_settings(&photos)?;
-        self.next_auto += 1;
-        let run = self.next_auto;
         let mut work = Vec::new();
-        for (photo, _, settings) in &editable.photos {
-            let record = self.catalog.photo(*photo)?;
-            work.push((*photo, record.path, settings.clone()));
+        for (photo, _, settings) in editable.photos {
+            let record = self.catalog.photo(photo)?;
+            work.push((photo, record.path, settings));
         }
+        if work.is_empty() {
+            return Ok(());
+        }
+        if editable.skipped > 0 {
+            self.toasts.error(format!(
+                "{} photos were left alone because they were edited with a newer version",
+                editable.skipped
+            ));
+        }
+        let (run, token) =
+            self.tasks
+                .start(TaskKind::AutoDevelop, auto.activity(), work.len() as u64);
         self.autos.insert(
             run,
             AutoRun {
                 auto,
                 photos: work.iter().map(|(photo, _, _)| *photo).collect(),
-                waiting: work.len(),
                 computed: HashMap::new(),
-                failures: 0,
             },
         );
         for (photo, path, settings) in work {
@@ -148,17 +239,17 @@ impl Engine {
             self.submit(
                 Lane::Background,
                 None,
-                None,
-                move |_| {
-                    let computed = Stamp::read(&path)
-                        .map_err(|error| error.to_string())
-                        .and_then(|stamp| {
-                            sources
-                                .decode(&path, stamp)
-                                .map_err(|error| error.to_string())
-                        })
-                        .map(|source| auto.apply(&source, &settings));
-                    Box::new(move |engine: &mut Engine| engine.auto_done(run, photo, computed.ok()))
+                Some(token.clone()),
+                move |ctx| {
+                    let computed = Stamp::read(&path).ok().and_then(|stamp| {
+                        let source = sources.decode(&path, stamp).ok()?;
+                        if ctx.should_stop() {
+                            return None;
+                        }
+                        let result = auto.measure(&source, &settings);
+                        (Stamp::read(&path).ok() == Some(stamp)).then_some(result)
+                    });
+                    Box::new(move |engine: &mut Engine| engine.auto_done(run, photo, computed))
                 },
                 move |engine, failure| {
                     if let JobFailure::Panicked(message) = failure {
@@ -168,64 +259,76 @@ impl Engine {
                 },
             );
         }
-        self.auto_progress(run);
         Ok(())
     }
 
-    fn auto_done(&mut self, run: u64, photo: PhotoId, computed: Option<DevelopSettings>) -> bool {
-        if let Some(state) = self.autos.get_mut(&run) {
-            state.waiting = state.waiting.saturating_sub(1);
-            match computed {
-                Some(settings) => {
-                    state.computed.insert(photo, settings);
+    fn auto_done(&mut self, run: TaskId, photo: PhotoId, computed: Option<Measured>) -> bool {
+        let cancelled = self.tasks.is_cancelled(run);
+        let Some(task) = self.tasks.get_mut(run) else {
+            return false;
+        };
+        task.done += 1;
+        if !cancelled {
+            if let Some(result) = computed {
+                if let Some(state) = self.autos.get_mut(&run) {
+                    state.computed.insert(photo, result);
                 }
-                None => state.failures += 1,
+            } else {
+                task.errors += 1;
             }
         }
-        self.auto_progress(run);
+        if task.done < task.total {
+            return true;
+        }
+        let errors = task.errors;
+        let Some(state) = self.autos.remove(&run) else {
+            return false;
+        };
+        if cancelled {
+            self.tasks.finish(run, TaskState::Cancelled);
+            return true;
+        }
+        if errors > 0 {
+            self.toasts.error(format!(
+                "{errors} photos could not be read for automatic settings"
+            ));
+        }
+        let result = self.apply_auto(state);
+        let outcome = match result {
+            Ok(()) => TaskState::Finished,
+            Err(error) => {
+                self.toasts
+                    .error(format!("Could not apply automatic settings: {error}"));
+                TaskState::Failed(error.to_string())
+            }
+        };
+        self.tasks.finish(run, outcome);
         true
     }
 
-    /// Once every photo of the run is through, lay what was computed over
-    /// the photos' settings as they are now (they may have changed while
-    /// the run was decoding) and record it as one step.
-    fn auto_progress(&mut self, run: u64) {
-        if self.autos.get(&run).is_none_or(|state| state.waiting > 0) {
-            return;
-        }
-        let Some(state) = self.autos.remove(&run) else {
-            return;
-        };
-        if state.failures > 0 {
-            self.toasts.error(format!(
-                "{} photos could not be read for automatic settings",
-                state.failures
-            ));
-        }
-        let written = self.editable_settings(&state.photos).and_then(|editable| {
-            let (auto, computed) = (state.auto, &state.computed);
-            self.write_develop(auto.label(), editable, |photo, current, _| {
-                let mut next = current.clone();
-                if let Some(found) = computed.get(&photo) {
-                    match auto {
-                        // Contrast is not auto tone's to set: the photo
-                        // keeps the one it has now, whatever it had when
-                        // the run began.
-                        Auto::Tone => {
-                            next.tone = Tone {
-                                contrast: current.tone.contrast,
-                                ..found.tone
-                            };
-                        }
-                        Auto::WhiteBalance => next.white_balance = found.white_balance,
-                    }
-                }
-                next
-            })
-        });
-        if let Err(error) = written {
+    /// A photo opened for editing while the background run was working
+    /// may now have a drag in flight. Leave that photo alone so the run
+    /// cannot commit half the gesture or overwrite the user's later edit.
+    fn apply_auto(&mut self, state: AutoRun) -> Result<(), EngineError> {
+        let mut photos = state.photos;
+        photos.retain(|photo| state.computed.contains_key(photo));
+        if let Some(session) = self.develop().filter(|s| s.is_editing())
+            && photos.contains(&session.photo())
+        {
+            photos.retain(|photo| *photo != session.photo());
             self.toasts
-                .error(format!("Could not apply automatic settings: {error}"));
+                .info("Skipped the photo currently being adjusted");
         }
+        if photos.is_empty() {
+            return Ok(());
+        }
+        let editable = self.editable_settings(&photos)?;
+        self.write_develop(state.auto.label(), editable, |photo, current, _| {
+            let mut next = current.clone();
+            if let Some(result) = state.computed.get(&photo) {
+                result.apply(&mut next);
+            }
+            next
+        })
     }
 }

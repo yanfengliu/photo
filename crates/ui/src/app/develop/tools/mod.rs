@@ -1,5 +1,5 @@
 //! The Develop tools (design §8.3): crop and straighten (R), healing (Q)
-//! and masking (M a linear gradient, Shift+M a radial one, K the brush).
+//! masking (M a linear gradient, Shift+M a radial one, K the brush) and guided lens correction.
 //!
 //! One tool is open at a time, from the strip under the histogram or its
 //! key. What a tool changes goes to the engine as drafts of one step: Enter
@@ -14,6 +14,7 @@
 
 pub(crate) mod crop;
 pub(crate) mod heal;
+pub(crate) mod lens;
 pub(crate) mod mask;
 
 use egui::{Align, Button, Layout, Margin, Painter, Pos2, Response, Ui, vec2};
@@ -37,6 +38,8 @@ pub enum Tool {
     Crop,
     /// Healing spots (Q).
     Heal,
+    /// Guided lens distortion correction.
+    Lens,
     /// Masks (M, Shift+M, K).
     Mask,
 }
@@ -57,13 +60,20 @@ pub enum MaskKind {
 pub(crate) enum ToolKey {
     Crop,
     Heal,
+    Lens,
     Mask(MaskKind),
 }
 
 /// The strip's buttons: what each asks for, its icon, its name and its key.
-const STRIP: [(ToolKey, Icon, &str, &str); 5] = [
+const STRIP: [(ToolKey, Icon, &str, &str); 6] = [
     (ToolKey::Crop, Icon::Crop, "Crop", "Crop and straighten (R)"),
     (ToolKey::Heal, Icon::Heal, "Healing", "Remove spots (Q)"),
+    (
+        ToolKey::Lens,
+        Icon::Lens,
+        "Guided Distortion",
+        "Correct lens distortion with three points on a straight edge",
+    ),
     (
         ToolKey::Mask(MaskKind::Linear),
         Icon::LinearMask,
@@ -92,6 +102,8 @@ pub(crate) struct Tools {
     pub(crate) dirty: bool,
     pub(crate) crop: crop::CropTool,
     pub(crate) heal: heal::HealTool,
+    pub(crate) lens: lens::Guide,
+    pub(crate) lens_grid: bool,
     pub(crate) mask: mask::MaskTool,
     /// The photo the selections belong to.
     photo: Option<PhotoId>,
@@ -146,6 +158,7 @@ pub(crate) fn revert(cx: &mut Cx<'_>) -> bool {
     }
     develop.tools.crop.forget();
     develop.tools.heal.drag = None;
+    develop.tools.lens.clear();
     develop.tools.mask.drag = None;
     let dirty = std::mem::take(&mut develop.tools.dirty);
     if dirty {
@@ -161,6 +174,7 @@ fn close(cx: &mut Cx<'_>) {
     tools.crop.forget();
     tools.crop_rect = None;
     tools.heal.drag = None;
+    tools.lens.clear();
     (tools.mask.armed, tools.mask.drag) = (None, None);
 }
 
@@ -194,6 +208,7 @@ pub(crate) fn press(cx: &mut Cx<'_>, key: ToolKey) {
     let (tool, kind) = match key {
         ToolKey::Crop => (Tool::Crop, None),
         ToolKey::Heal => (Tool::Heal, None),
+        ToolKey::Lens => (Tool::Lens, None),
         ToolKey::Mask(kind) => (Tool::Mask, Some(kind)),
     };
     let tools = &cx.ui.develop.tools;
@@ -206,6 +221,9 @@ pub(crate) fn press(cx: &mut Cx<'_>, key: ToolKey) {
     if tools.open != Some(tool) {
         put_away(cx);
         cx.ui.develop.tools.open = Some(tool);
+        if tool == Tool::Lens {
+            cx.ui.develop.tools.lens.open();
+        }
         cx.ui.develop.picker = false;
     }
     if armed.is_some() {
@@ -219,11 +237,12 @@ pub(crate) fn toggle_overlay(cx: &mut Cx<'_>) {
     tool.overlay = !tool.overlay;
 }
 
-/// Delete with a tool open: the selected spot or mask. Returns false when
+/// Delete with a tool open: the selected spot or mask, or last lens pin. Returns false when
 /// no tool takes the key.
 pub(crate) fn delete_selected(cx: &mut Cx<'_>) -> bool {
     match cx.ui.develop.tools.open {
         Some(Tool::Heal) => heal::delete_selected(cx),
+        Some(Tool::Lens) => cx.ui.develop.tools.lens.remove_last(),
         Some(Tool::Mask) => mask::delete_selected(cx),
         Some(Tool::Crop) | None => return false,
     }
@@ -244,6 +263,8 @@ pub(crate) fn sync(cx: &mut Cx<'_>) {
         tools.photo = photo;
         tools.crop.forget();
         tools.heal.forget();
+        tools.lens.clear();
+        tools.lens_grid = false;
         tools.mask.forget();
         tools.dirty = false;
     }
@@ -276,6 +297,7 @@ pub(crate) fn strip(ui: &mut Ui, cx: &mut Cx<'_>, editing: Option<&Editing>) {
                     let lit = match key {
                         ToolKey::Crop => tools.open == Some(Tool::Crop),
                         ToolKey::Heal => tools.open == Some(Tool::Heal),
+                        ToolKey::Lens => tools.open == Some(Tool::Lens),
                         ToolKey::Mask(kind) => {
                             tools.open == Some(Tool::Mask) && tools.mask.kind(masks) == Some(kind)
                         }
@@ -305,6 +327,7 @@ pub(crate) fn panel(ui: &mut Ui, cx: &mut Cx<'_>, editing: &Editing) {
     let title = match tool {
         Tool::Crop => "Crop & Straighten",
         Tool::Heal => "Healing",
+        Tool::Lens => "Guided Distortion",
         Tool::Mask => "Masking",
     };
     let margin = Margin {
@@ -319,11 +342,15 @@ pub(crate) fn panel(ui: &mut Ui, cx: &mut Cx<'_>, editing: &Editing) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing = vec2(space::MD, space::XS);
-            ui.label(theme::header_text(title, palette::TEXT));
+            let title = ui.label(theme::header_text(title, palette::TEXT));
+            if tool == Tool::Lens && std::mem::take(&mut cx.ui.develop.tools.lens.reveal) {
+                title.scroll_to_me(Some(Align::TOP));
+            }
             ui.add_space(space::SM);
             ui.add_enabled_ui(editing.editable(), |ui| match tool {
                 Tool::Crop => crop::panel(ui, cx, editing),
                 Tool::Heal => heal::panel(ui, cx, editing),
+                Tool::Lens => lens::panel(ui, cx, editing),
                 Tool::Mask => mask::panel(ui, cx, editing),
             });
             ui.add_space(space::LG);
@@ -364,6 +391,7 @@ pub(crate) fn interact(
 ) {
     match cx.ui.develop.tools.open {
         Some(Tool::Heal) => heal::interact(ui, cx, editing, map, response),
+        Some(Tool::Lens) => lens::interact(ui, &mut cx.ui.develop.tools.lens, map, response),
         Some(Tool::Mask) => mask::interact(ui, cx, editing, map, response),
         Some(Tool::Crop) | None => {}
     }
@@ -380,6 +408,7 @@ pub(crate) fn paint(
     let tools = &cx.ui.develop.tools;
     match tools.open {
         Some(Tool::Heal) => heal::paint(painter, &tools.heal, &editing.settings.spots, map),
+        Some(Tool::Lens) => lens::paint(painter, &tools.lens, map, pointer),
         Some(Tool::Mask) => {
             mask::paint(painter, &tools.mask, &editing.settings.masks, map, pointer);
         }

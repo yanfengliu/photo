@@ -32,6 +32,25 @@ const SHADOWS: Bell = Bell {
 const SHADOWS_LIFT: f64 = 0.19;
 const SHADOWS_DROP: f64 = 0.12;
 
+/// Brilliance opens shadows and holds back bright areas. Compose two
+/// smooth shifts to keep the curve increasing at either extreme. The
+/// smallest possible slopes are 1 − 1.5 × 0.095 / 0.21 and
+/// 1 − 1.5 × 0.058 / 0.15. Neither shift moves black or white.
+const BRILLIANCE_DARK: f64 = 0.095;
+const BRILLIANCE_LIGHT: f64 = 0.058;
+// The two shifts have zero slope at middle grey, so the return
+// from the shadow lift does not flatten midtone texture.
+const DARKS: Bell = Bell {
+    lo: 0.0,
+    peak: 0.29,
+    hi: 0.5,
+};
+const BRIGHTS: Bell = Bell {
+    lo: 0.5,
+    peak: 0.85,
+    hi: 1.0,
+};
+
 /// Highlights above zero: a bell from 0.45 to white with its peak at 0.80.
 /// It vanishes at white, so the white point itself is left to Whites. The
 /// slope stays above `1 - 0.10 * 1.5 / 0.20 = 0.25`.
@@ -156,8 +175,8 @@ fn signed(slider: f32, up: f64, down: f64) -> f64 {
     amount * if amount >= 0.0 { up } else { down }
 }
 
-/// The Highlights and Shadows controls as one curve on perceptual values:
-/// Shadows is applied first, Highlights to its result. It says where a flat
+/// Shadows, Highlights and Brilliance in order on perceptual values.
+/// The composite curve says where a flat
 /// neutral area of perceptual value `v` lands; the pipeline realises it as a
 /// scene-linear gain looked up from an edge-aware base (see
 /// [`crate::base::SceneToDisplay`]).
@@ -172,6 +191,7 @@ fn signed(slider: f32, up: f64, down: f64) -> f64 {
 /// clamped.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ZoneCurve {
+    brilliance: f64,
     shadows: f64,
     /// Signed shift at full weight: a lift when positive, a pull-down when
     /// negative (the two use different shapes).
@@ -188,15 +208,22 @@ impl ZoneCurve {
             FileKind::Raster => RASTER_RECOVERY,
         };
         Self {
+            brilliance: 0.0,
             shadows: signed(shadows, SHADOWS_LIFT, SHADOWS_DROP),
             highlights: signed(highlights, HIGHLIGHTS_LIFT, recovery.drop),
             recovery,
         }
     }
 
-    /// True when both sliders are zero.
+    /// The tone component of the global Brilliance adjustment.
+    pub(crate) fn with_brilliance(mut self, amount: f32) -> Self {
+        self.brilliance = slider_unit(amount);
+        self
+    }
+
+    /// True when all three sliders are zero.
     pub fn is_identity(&self) -> bool {
-        self.shadows == 0.0 && self.highlights == 0.0
+        self.shadows == 0.0 && self.highlights == 0.0 && self.brilliance == 0.0
     }
 
     /// The curve's value at perceptual `v`.
@@ -217,7 +244,12 @@ impl ZoneCurve {
         } else {
             self.recovery.weight(lifted)
         };
-        lifted + self.highlights * weight
+        let zoned = lifted + self.highlights * weight;
+        if self.brilliance == 0.0 {
+            return zoned;
+        }
+        let opened = zoned + self.brilliance * BRILLIANCE_DARK * DARKS.eval(zoned);
+        opened - self.brilliance * BRILLIANCE_LIGHT * BRIGHTS.eval(opened)
     }
 }
 

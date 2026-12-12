@@ -178,6 +178,12 @@ impl Engine {
         Ok(self.catalog.photo(photo)?)
     }
 
+    /// The original at this exact file path, including photos hidden by
+    /// the current source or filter. Reads the catalog's path index.
+    pub fn original_at_path(&self, path: &std::path::Path) -> Result<Option<PhotoId>, EngineError> {
+        Ok(self.catalog.find_by_path(path)?)
+    }
+
     /// A photo's develop settings. Reads the catalog.
     pub fn develop_settings(&self, photo: PhotoId) -> Result<DevelopSettings, EngineError> {
         Ok(self.catalog.develop_settings(photo)?)

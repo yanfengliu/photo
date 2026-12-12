@@ -15,8 +15,9 @@ use crate::theme::{palette, size};
 use crate::widgets::{AdjSlider, Icon, IconButton, Scale};
 
 /// The tone sliders, top to bottom.
-const TONE: [Adj; 6] = [
+const TONE: [Adj; 7] = [
     Adj::Exposure,
+    Adj::Brilliance,
     Adj::Contrast,
     Adj::Highlights,
     Adj::Shadows,

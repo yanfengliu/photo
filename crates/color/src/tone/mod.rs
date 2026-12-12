@@ -167,7 +167,8 @@ impl ToneCurves {
     /// (negative Highlights reaches into a raw file's headroom).
     pub fn new(tone: &Tone, curve: &ToneCurve, kind: FileKind) -> Self {
         Self {
-            zone: ZoneCurve::new(tone.highlights, tone.shadows, kind),
+            zone: ZoneCurve::new(tone.highlights, tone.shadows, kind)
+                .with_brilliance(tone.brilliance),
             display: DisplayCurves::new(tone, curve),
         }
     }
@@ -191,7 +192,7 @@ impl ToneCurves {
         }
     }
 
-    /// The highlights/shadows zone curve alone.
+    /// The zone curve for Highlights, Shadows and Brilliance.
     pub fn zone(&self) -> &ZoneCurve {
         &self.zone
     }
@@ -240,6 +241,7 @@ mod tests {
     fn the_composite_is_the_documented_composition() {
         let tone = Tone {
             exposure: 0.0,
+            brilliance: 0.0,
             contrast: 40.0,
             highlights: -30.0,
             shadows: 20.0,
