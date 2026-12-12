@@ -11,6 +11,8 @@ use photo_core::develop::{DevelopSettings, LocalAdjustments, Mask, MaskComponent
 use photo_imaging::{Geometry, Plane, View, rasterize_mask};
 use rayon::prelude::*;
 
+use crate::cancel::CancelToken;
+
 /// The coverage of mask `mask_index` of `settings` over `view`, `0..=1`
 /// with no padding: what the red mask overlay shows. It is the shape alone
 /// (components and invert), whether or not the mask is enabled or has any
@@ -218,24 +220,28 @@ impl<'a> Layers<'a> {
     /// effective value of one mask-adjustable setting everywhere.
     pub(crate) fn effective_plane(
         &self,
-        width: usize,
-        height: usize,
+        (width, height): (usize, usize),
         padding: u32,
         global: f32,
         range: (f32, f32),
         field: impl Fn(&Extras) -> f32 + Sync,
-    ) -> Plane {
+        cancel: &CancelToken,
+    ) -> Option<Plane> {
+        cancel.proceed()?;
         let mut plane = Plane::new(width, height);
         plane
             .as_mut_slice()
             .par_chunks_mut(width.max(1))
             .enumerate()
-            .for_each(|(y, row)| {
+            .try_for_each(|(y, row)| {
+                cancel.proceed()?;
                 for (x, value) in row.iter_mut().enumerate() {
                     let local = field(&self.extras(self.index(x, y, padding)));
                     *value = (global + local).clamp(range.0, range.1);
                 }
-            });
-        plane
+                Some(())
+            })?;
+        cancel.proceed()?;
+        Some(plane)
     }
 }

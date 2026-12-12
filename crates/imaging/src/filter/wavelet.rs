@@ -14,6 +14,8 @@
 //! `sigma` leaves `0.889 sigma`, `0.200 sigma`, `0.086 sigma`, `0.041 sigma`
 //! in the first four 2D bands, which is what thresholds are scaled against.
 
+use rayon::prelude::*;
+
 use crate::buffer::Plane;
 
 /// B3-spline scaling kernel.
@@ -60,13 +62,47 @@ fn smooth_line(source: &[f32], out: &mut [f32], spacing: usize) {
     }
 }
 
+// A superseded view should not finish a whole plane or start the next
+// pass. Rayon lets rows already in flight finish. Each one stays
+// independent so thread count and interruption checks cannot change sums.
+fn rows(
+    plane: &mut Plane,
+    stop: &(impl Fn() -> bool + Sync),
+    apply: impl Fn(usize, &mut [f32]) + Sync,
+) -> Option<()> {
+    if stop() {
+        return None;
+    }
+    let width = plane.width().max(1);
+    plane
+        .as_mut_slice()
+        .par_chunks_mut(width)
+        .enumerate()
+        .try_for_each(|(y, row)| {
+            if stop() {
+                return None;
+            }
+            apply(y, row);
+            Some(())
+        })?;
+    (!stop()).then_some(())
+}
+
 /// Smooth `source` into `out` with taps `spacing` pixels apart, using
 /// `scratch` for the row pass. Edges are replicated.
-fn smooth(source: &Plane, scratch: &mut Plane, out: &mut Plane, spacing: usize) {
-    scratch.par_rows_mut(|y, row| smooth_line(source.row(y), row, spacing));
+fn smooth(
+    source: &Plane,
+    scratch: &mut Plane,
+    out: &mut Plane,
+    spacing: usize,
+    stop: &(impl Fn() -> bool + Sync),
+) -> Option<()> {
+    rows(scratch, stop, |y, row| {
+        smooth_line(source.row(y), row, spacing)
+    })?;
     let last = source.height() as isize - 1;
     let scratch = &*scratch;
-    out.par_rows_mut(|y, row| {
+    rows(out, stop, |y, row| {
         let line = |k: isize| {
             scratch.row((y as isize + (k - 2) * spacing as isize).clamp(0, last) as usize)
         };
@@ -75,7 +111,7 @@ fn smooth(source: &Plane, scratch: &mut Plane, out: &mut Plane, spacing: usize) 
         for (((((value, &a), &b), &c), &d), &e) in samples {
             *value = KERNEL[0] * a + KERNEL[1] * b + KERNEL[2] * c + KERNEL[3] * d + KERNEL[4] * e;
         }
-    });
+    })
 }
 
 /// Shrink `value` toward zero by `threshold`: values within the threshold
@@ -150,15 +186,24 @@ impl WaveletDecomposition {
     /// is the plane that was decomposed, to within rounding (a few `1e-7`
     /// for data in `0..1`).
     pub fn reconstruct(&self) -> Plane {
+        self.try_reconstruct(|| false).expect("no cancellation")
+    }
+
+    /// Reconstruct while `stop` is false. Return no partial image if a
+    /// row is interrupted.
+    pub fn try_reconstruct(&self, stop: impl Fn() -> bool + Sync) -> Option<Plane> {
+        if stop() {
+            return None;
+        }
         let mut out = self.residual.clone();
         for detail in self.details.iter().rev() {
-            out.par_rows_mut(|y, row| {
+            rows(&mut out, &stop, |y, row| {
                 for (value, &d) in row.iter_mut().zip(detail.row(y)) {
                     *value += d;
                 }
-            });
+            })?;
         }
-        out
+        (!stop()).then_some(out)
     }
 }
 
@@ -170,6 +215,19 @@ impl WaveletDecomposition {
 /// is `levels + 1` planes; use [`wavelet_denoise`] when only the thresholded
 /// result is wanted. Edges are replicated. Support: [`wavelet_support`].
 pub fn wavelet_decompose(input: &Plane, levels: usize) -> WaveletDecomposition {
+    try_wavelet_decompose(input, levels, || false).expect("no cancellation")
+}
+
+/// Cancellable [`wavelet_decompose`]. The caller may request a stop
+/// from any thread. Return `None` without publishing incomplete bands.
+pub fn try_wavelet_decompose(
+    input: &Plane,
+    levels: usize,
+    stop: impl Fn() -> bool + Sync,
+) -> Option<WaveletDecomposition> {
+    if stop() {
+        return None;
+    }
     let levels = levels.min(MAX_WAVELET_LEVELS);
     let (width, height) = (input.width(), input.height());
     let mut scratch = Plane::new(width, height);
@@ -177,18 +235,18 @@ pub fn wavelet_decompose(input: &Plane, levels: usize) -> WaveletDecomposition {
     let mut details = Vec::with_capacity(levels);
     for level in 0..levels {
         let mut smoothed = Plane::new(width, height);
-        smooth(&current, &mut scratch, &mut smoothed, 1 << level);
-        current.par_rows_mut(|y, row| {
+        smooth(&current, &mut scratch, &mut smoothed, 1 << level, &stop)?;
+        rows(&mut current, &stop, |y, row| {
             for (value, &s) in row.iter_mut().zip(smoothed.row(y)) {
                 *value -= s;
             }
-        });
+        })?;
         details.push(std::mem::replace(&mut current, smoothed));
     }
-    WaveletDecomposition {
+    (!stop()).then_some(WaveletDecomposition {
         details,
         residual: current,
-    }
+    })
 }
 
 /// Decompose, soft-threshold and reconstruct in one go, in four planes of
@@ -205,27 +263,40 @@ pub fn wavelet_decompose(input: &Plane, levels: usize) -> WaveletDecomposition {
 ///
 /// Edges are replicated. Support: [`wavelet_support`]`(thresholds.len())`.
 pub fn wavelet_denoise(input: &Plane, thresholds: &[f32]) -> Plane {
+    try_wavelet_denoise(input, thresholds, || false).expect("no cancellation")
+}
+
+/// Cancellable [`wavelet_denoise`]. Check `stop` between rows, dropping
+/// the unfinished plane if the current render is no longer wanted.
+pub fn try_wavelet_denoise(
+    input: &Plane,
+    thresholds: &[f32],
+    stop: impl Fn() -> bool + Sync,
+) -> Option<Plane> {
+    if stop() {
+        return None;
+    }
     let (width, height) = (input.width(), input.height());
     let mut scratch = Plane::new(width, height);
     let mut smoothed = Plane::new(width, height);
     let mut current = input.clone();
     let mut out = Plane::new(width, height);
     for (level, &threshold) in thresholds.iter().take(MAX_WAVELET_LEVELS).enumerate() {
-        smooth(&current, &mut scratch, &mut smoothed, 1 << level);
-        out.par_rows_mut(|y, row| {
+        smooth(&current, &mut scratch, &mut smoothed, 1 << level, &stop)?;
+        rows(&mut out, &stop, |y, row| {
             let bands = row.iter_mut().zip(current.row(y)).zip(smoothed.row(y));
             for ((value, &fine), &coarse) in bands {
                 *value += soft_threshold(fine - coarse, threshold);
             }
-        });
+        })?;
         std::mem::swap(&mut current, &mut smoothed);
     }
-    out.par_rows_mut(|y, row| {
+    rows(&mut out, &stop, |y, row| {
         for (value, &residual) in row.iter_mut().zip(current.row(y)) {
             *value += residual;
         }
-    });
-    out
+    })?;
+    Some(out)
 }
 
 #[cfg(test)]

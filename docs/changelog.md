@@ -2,6 +2,10 @@
 
 One entry per version, newest first. Versions through 0.2.10 belong to the previous app and are in git history before commit `94bd2cf`.
 
+## 0.3.7 — 2026-12-12
+
+While you adjust an image, Photo can stop an outdated preview partway through a noise reduction pass. This applies to the whole photo and to local masks. Saved edits and denoise strengths stay the same.
+
 ## 0.3.6 — 2026-12-12
 
 Use **XMP…** or **⌘S** on macOS and **Ctrl+S** on Windows to save a RAW edit beside the original or read a sidecar into the catalog. Review the paths before confirming. The Grid handles multiple originals together. Virtual copies stay in the catalog. You can undo a read during the session. Saving replaces matching fields and cannot be undone. Photo reports unreadable sidecars and skips writes to symbolic links.

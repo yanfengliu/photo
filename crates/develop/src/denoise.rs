@@ -17,8 +17,11 @@
 
 use photo_core::colorimetry::WORKING_LUMA;
 use photo_core::develop::NoiseReduction;
-use photo_imaging::filter::{soft_threshold, wavelet_decompose, wavelet_denoise, wavelet_support};
+use photo_imaging::filter::{
+    soft_threshold, try_wavelet_decompose, try_wavelet_denoise, wavelet_support,
+};
 use photo_imaging::{Plane, RgbImage};
+use rayon::prelude::*;
 
 use crate::cancel::CancelToken;
 use crate::masks::{Layers, MaskUse};
@@ -132,6 +135,35 @@ impl Denoise {
     }
 }
 
+/// Evaluate the three square roots and working luminance just once per
+/// pixel. Each row produces all three planes or stops with its render.
+fn channels(image: &RgbImage, cancel: &CancelToken) -> Option<(Plane, Plane, Plane)> {
+    cancel.proceed()?;
+    let [wr, wg, wb] = WORKING_LUMA;
+    let plane = || Plane::new(image.width(), image.height());
+    let (mut luma, mut red, mut blue) = (plane(), plane(), plane());
+    let width = image.width().max(1);
+    luma.as_mut_slice()
+        .par_chunks_mut(width)
+        .zip(red.as_mut_slice().par_chunks_mut(width))
+        .zip(blue.as_mut_slice().par_chunks_mut(width))
+        .enumerate()
+        .try_for_each(|(y, ((luma, red), blue))| {
+            cancel.proceed()?;
+            let outputs = luma.iter_mut().zip(red).zip(blue);
+            for (&rgb, ((light, red), blue)) in image.row(y).iter().zip(outputs) {
+                let [r, g, b] = rgb.map(|c| c.max(0.0).sqrt());
+                let value = wr * r + wg * g + wb * b;
+                *light = value;
+                *red = r - value;
+                *blue = b - value;
+            }
+            Some(())
+        })?;
+    cancel.proceed()?;
+    Some((luma, red, blue))
+}
+
 /// Denoise `image` (padded by `padding`, at least the support) and return
 /// it cropped by the support on every side.
 pub(crate) fn apply_denoise(
@@ -143,50 +175,39 @@ pub(crate) fn apply_denoise(
 ) -> Option<RgbImage> {
     let (width, height) = (image.width(), image.height());
     let [wr, wg, wb] = WORKING_LUMA;
-    let roots = |rgb: [f32; 3]| rgb.map(|c| c.max(0.0).sqrt());
-    let mut luma = image.map_to_plane(|rgb| {
-        let e = roots(rgb);
-        wr * e[0] + wg * e[1] + wb * e[2]
-    });
-    let chroma = |channel: usize| {
-        image.map_to_plane(|rgb| {
-            let e = roots(rgb);
-            e[channel] - (wr * e[0] + wg * e[1] + wb * e[2])
-        })
-    };
-    let (mut red, mut blue) = (chroma(0), chroma(2));
-    cancel.proceed()?;
+    let (mut luma, mut red, mut blue) = channels(image, cancel)?;
+    let stop = || cancel.is_cancelled();
     if !denoise.luminance.is_empty() {
         luma = if denoise.local {
             let strengths = layers.effective_plane(
-                width,
-                height,
+                (width, height),
                 padding,
                 denoise.strength * 100.0,
                 (0.0, 100.0),
                 |e| e.noise,
-            );
-            local_denoise(&luma, &denoise.luminance, &strengths)
+                cancel,
+            )?;
+            local_denoise(&luma, &denoise.luminance, &strengths, cancel)?
         } else {
             let thresholds: Vec<f32> = denoise
                 .luminance
                 .iter()
                 .map(|t| t * denoise.strength)
                 .collect();
-            wavelet_denoise(&luma, &thresholds)
+            try_wavelet_denoise(&luma, &thresholds, stop)?
         };
-        cancel.proceed()?;
     }
     if !denoise.color.is_empty() {
-        red = wavelet_denoise(&red, &denoise.color);
-        cancel.proceed()?;
-        blue = wavelet_denoise(&blue, &denoise.color);
-        cancel.proceed()?;
+        red = try_wavelet_denoise(&red, &denoise.color, stop)?;
+        blue = try_wavelet_denoise(&blue, &denoise.color, stop)?;
     }
     let support = denoise.support as usize;
     let (out_width, out_height) = (width - 2 * support, height - 2 * support);
     let mut out = RgbImage::new(out_width, out_height);
     out.par_rows_mut(|y, row| {
+        if cancel.is_cancelled() {
+            return;
+        }
         for (x, pixel) in row.iter_mut().enumerate() {
             let index = (y + support) * width + x + support;
             let l = luma.as_slice()[index];
@@ -203,22 +224,57 @@ pub(crate) fn apply_denoise(
 /// Luminance denoising whose strength varies per pixel: every band is
 /// decomposed once and each coefficient is shrunk by its band's threshold
 /// times the pixel's own strength (`0..=100`), so masks cost no extra pass.
-fn local_denoise(luma: &Plane, thresholds: &[f32], strengths: &Plane) -> Plane {
-    let mut bands = wavelet_decompose(luma, thresholds.len());
+fn local_denoise(
+    luma: &Plane,
+    thresholds: &[f32],
+    strengths: &Plane,
+    cancel: &CancelToken,
+) -> Option<Plane> {
+    let stop = || cancel.is_cancelled();
+    let mut bands = try_wavelet_decompose(luma, thresholds.len(), stop)?;
     for (detail, &threshold) in bands.details_mut().iter_mut().zip(thresholds) {
+        cancel.proceed()?;
         detail.par_rows_mut(|y, row| {
+            if stop() {
+                return;
+            }
             let strength = strengths.row(y);
             for (value, &s) in row.iter_mut().zip(strength) {
                 *value = soft_threshold(*value, threshold * s / 100.0);
             }
         });
     }
-    bands.reconstruct()
+    bands.try_reconstruct(stop)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn denoise_channels_keep_the_same_values_including_negative_and_hdr_samples() {
+        let rgb = RgbImage::from_fn(149, 53, |x, y| {
+            [
+                (x as f32 - 13.0) / 29.0,
+                y as f32 / 44.0,
+                (x ^ y) as f32 / 131.0,
+            ]
+        });
+        let cancel = CancelToken::new();
+        let (luma, red, blue) = channels(&rgb, &cancel).unwrap();
+        let [wr, wg, wb] = WORKING_LUMA;
+        for y in 0..rgb.height() {
+            for (x, &pixel) in rgb.row(y).iter().enumerate() {
+                let [r, g, b] = pixel.map(|c| c.max(0.0).sqrt());
+                let value = wr * r + wg * g + wb * b;
+                assert_eq!(luma.get(x, y).to_bits(), value.to_bits());
+                assert_eq!(red.get(x, y).to_bits(), (r - value).to_bits());
+                assert_eq!(blue.get(x, y).to_bits(), (b - value).to_bits());
+            }
+        }
+        cancel.cancel();
+        assert!(channels(&rgb, &cancel).is_none());
+    }
 
     #[test]
     fn reduced_views_drop_the_bands_they_cannot_show() {

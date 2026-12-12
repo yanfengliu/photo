@@ -266,6 +266,10 @@
     {
       "id": 17,
       "theme": "xmp-transfer"
+    },
+    {
+      "id": 18,
+      "theme": "denoise-cancellation"
     }
   ]
 }

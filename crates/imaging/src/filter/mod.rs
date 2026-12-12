@@ -44,6 +44,6 @@ pub use guided::{
 pub use min::min_filter;
 pub use sharpen::{gradient_magnitude, high_pass};
 pub use wavelet::{
-    MAX_WAVELET_LEVELS, WaveletDecomposition, soft_threshold, wavelet_decompose, wavelet_denoise,
-    wavelet_support,
+    MAX_WAVELET_LEVELS, WaveletDecomposition, soft_threshold, try_wavelet_decompose,
+    try_wavelet_denoise, wavelet_decompose, wavelet_denoise, wavelet_support,
 };

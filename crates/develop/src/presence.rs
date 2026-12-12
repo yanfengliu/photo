@@ -247,16 +247,18 @@ pub(crate) fn apply_texture(
     cancel.proceed()?;
     let coarse = self_guided_filter(&fine, texture.coarse, TEXTURE_EPS);
     cancel.proceed()?;
-    let amounts = texture.local.then(|| {
-        layers.effective_plane(
-            width,
-            height,
+    let amounts = if texture.local {
+        Some(layers.effective_plane(
+            (width, height),
             padding,
             texture.amount,
             (-100.0, 100.0),
             |e| e.texture,
-        )
-    });
+            cancel,
+        )?)
+    } else {
+        None
+    };
     let amount_at = |index: usize| match &amounts {
         Some(plane) => plane.as_slice()[index],
         None => texture.amount,

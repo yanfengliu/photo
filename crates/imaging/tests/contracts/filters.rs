@@ -160,6 +160,42 @@ fn the_min_filter_equals_the_brute_force_reference() {
     }
 }
 
+/// Drive cancellation by work done, so the test also catches a missing
+/// check on a fast computer. Global noise suppression and the local
+/// mask path both have to abandon an incomplete plane.
+#[test]
+fn wavelet_passes_can_be_interrupted_within_a_band_without_losing_precision() {
+    use photo_imaging::filter::{try_wavelet_decompose, try_wavelet_denoise};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let image = noisy_step(137, 91, 0.07, 5);
+    let thresholds = [0.03, 0.02, 0.01, 0.005];
+    let layers = wavelet_decompose(&image, thresholds.len());
+    let stop_after = |limit| {
+        let calls = AtomicUsize::new(0);
+        move || calls.fetch_add(1, Ordering::Relaxed) >= limit
+    };
+    for limit in [0, 13, image.height() + 13, 3 * image.height() + 13] {
+        assert!(try_wavelet_denoise(&image, &thresholds, stop_after(limit)).is_none());
+        assert!(try_wavelet_decompose(&image, thresholds.len(), stop_after(limit)).is_none());
+        assert!(layers.try_reconstruct(stop_after(limit)).is_none());
+    }
+    assert_eq!(
+        try_wavelet_decompose(&image, thresholds.len(), || false),
+        Some(layers.clone())
+    );
+    assert_eq!(layers.try_reconstruct(|| false), Some(layers.reconstruct()));
+    assert_eq!(
+        try_wavelet_denoise(&image, &thresholds, || false),
+        Some(wavelet_denoise(&image, &thresholds))
+    );
+    // A stopped job must not publish even an empty result.
+    let empty = Plane::new(0, 12);
+    assert!(try_wavelet_denoise(&empty, &[], || true).is_none());
+    assert!(try_wavelet_decompose(&empty, 0, || true).is_none());
+    assert_eq!(try_wavelet_denoise(&empty, &[], || false), Some(empty));
+}
+
 #[test]
 fn wavelet_decomposition_reconstructs_the_input() {
     let plane = noise_plane(70, 50, 9);

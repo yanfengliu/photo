@@ -121,11 +121,18 @@ pub(crate) fn apply_sharpen(
     let detail = high_pass(&values, sharpen.sigma);
     let gradient = sharpen.edge.map(|_| gradient_magnitude(&values));
     cancel.proceed()?;
-    let amounts = sharpen.local.then(|| {
-        layers.effective_plane(width, height, padding, sharpen.amount, AMOUNT_RANGE, |e| {
-            e.sharpness
-        })
-    });
+    let amounts = if sharpen.local {
+        Some(layers.effective_plane(
+            (width, height),
+            padding,
+            sharpen.amount,
+            AMOUNT_RANGE,
+            |e| e.sharpness,
+            cancel,
+        )?)
+    } else {
+        None
+    };
     let mut out = RgbImage::new(width, height);
     out.pixels_mut()
         .par_chunks_mut(width.max(1))
