@@ -48,9 +48,6 @@ pub struct SliderResponse {
     /// where it began (the preview it drove still wants a final render), so
     /// compare with the last recorded state before adding an undo step.
     pub finished: bool,
-    /// A double-click requested the default, even if the first click of
-    /// the pair already put the handle there.
-    pub reset: bool,
 }
 
 /// The outcome of one frame of editing, gathered from the slider's parts.
@@ -58,7 +55,6 @@ pub struct SliderResponse {
 struct Edit {
     changed: bool,
     finished: bool,
-    reset: bool,
 }
 
 impl Edit {
@@ -155,7 +151,6 @@ impl<'a> AdjSlider<'a> {
             let label = ui.interact(label_rect, id.with("label"), Sense::CLICK);
             let burst = in_click_burst(ui.ctx(), label.id);
             if meant_double_click(&label, burst) {
-                edit.reset = true;
                 edit.commit(value, default);
                 end_click_burst(ui.ctx(), label.id);
             }
@@ -196,7 +191,6 @@ impl<'a> AdjSlider<'a> {
             response: response.with_new_rect(row),
             changed: edit.changed,
             finished: edit.finished,
-            reset: edit.reset,
         }
     }
 }

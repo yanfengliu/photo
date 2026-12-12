@@ -3,6 +3,8 @@
 //! the track resets; arrow keys nudge the focused slider; a number can be
 //! typed. White balance starts at, and resets to, the camera's.
 
+mod gestures;
+
 use egui::{Key, Modifiers, Role, pos2};
 use photo_core::develop::WbPreset;
 use photo_engine::Quality;

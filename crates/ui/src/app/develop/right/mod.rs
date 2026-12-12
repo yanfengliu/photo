@@ -298,8 +298,7 @@ pub(crate) fn slider_in(
     }
     let response = widget.show(ui);
     let draft = response.changed.then_some(Pending::Adjust(adj, value));
-    let reset = response.reset && cx.ui.develop.track_click.is_some();
-    edited(ui, cx, draft, response.finished || reset);
+    edited(ui, cx, draft, response.finished);
 }
 
 /// What a control reported: `draft` while it moves, `finished` when it is
