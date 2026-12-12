@@ -152,6 +152,16 @@ impl Engine {
         }
     }
 
+    /// A changed or restored file was explicitly reopened. Don't let its
+    /// old preview or a cached failure hide the new image while it loads.
+    pub(crate) fn discard_source_previews(&mut self, photo: PhotoId) {
+        for size in PreviewSize::ALL {
+            self.discard_preview(photo, size);
+            self.previews.failed.remove(&(photo, size));
+        }
+        self.invalidate_detail(photo);
+    }
+
     fn discard_preview(&mut self, photo: PhotoId, size: PreviewSize) {
         self.previews.forget_watch(&(photo, size));
         self.previews.memory(size).remove(&photo);

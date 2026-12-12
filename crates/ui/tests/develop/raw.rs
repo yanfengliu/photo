@@ -188,6 +188,32 @@ fn fit_a_bowed_edge_then_remove_empty_borders_in_one_undoable_step() -> TestResu
 }
 
 #[test]
+fn quitting_with_a_guided_adjustment_waiting_saves_the_last_displayed_value_once() -> TestResult {
+    let (_dir, files) = scene_files();
+    let studio = Studio::new();
+    let mut app = studio.app_with(files);
+    develop(&mut app, "scene.dng")?;
+    let count = history(&app).len();
+    app.click(Role::Button, "Guided Distortion")?;
+    settle(&mut app)?;
+    app.app_mut().hold_results(true);
+    app.set_value(Role::Slider, "Guide Distortion", 30.0)?;
+    app.set_value(Role::Slider, "Guide Distortion", 60.0)?;
+    assert_eq!(slider(&app, "Guide Distortion")?.value, Some(60.0));
+    assert_eq!(
+        session(&app).settings().lens.distortion,
+        30.0,
+        "the last value is queued"
+    );
+    drop(app);
+    let mut reopened = studio.app();
+    develop(&mut reopened, "scene.dng")?;
+    assert_eq!(settings(&reopened).lens.distortion, 60.0);
+    assert_eq!(history(&reopened).len(), count + 1);
+    Ok(())
+}
+
+#[test]
 fn unreliable_lens_guides_are_refused_and_escape_discards_a_refit() -> TestResult {
     let (_dir, files) = scene_files();
     let studio = Studio::new();

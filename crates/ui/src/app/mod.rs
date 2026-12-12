@@ -406,6 +406,22 @@ impl PhotoApp {
     }
 }
 
+impl Drop for PhotoApp {
+    fn drop(&mut self) {
+        // The engine commits the last draft when it closes. If the UI is
+        // pacing edits behind an unfinished render, send the displayed
+        // value first, only to the photo that owns it.
+        let develop = &mut self.ui.develop;
+        if let Some(draft) = develop.pending.take()
+            && let Some(session) = self.engine.develop()
+            && develop.told.photo == Some(session.photo())
+            && let Err(error) = draft.into_action().apply(&mut self.engine)
+        {
+            log::error!("could not finish the adjustment at close: {error}");
+        }
+    }
+}
+
 impl eframe::App for PhotoApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();

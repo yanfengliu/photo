@@ -119,6 +119,7 @@ fn select(engine: &mut Engine, path: PathBuf, imported: bool) -> Result<Opened, 
         ))
     })?;
     engine.select_only(photo);
+    engine.refresh_develop_source(photo);
     Ok(Opened {
         photo,
         file_name,

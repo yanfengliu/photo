@@ -8,6 +8,7 @@ mod closing;
 mod exports;
 mod imports;
 mod loading;
+mod quick;
 mod rechecks;
 mod saves;
 

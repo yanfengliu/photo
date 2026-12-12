@@ -171,6 +171,7 @@ pub struct DevelopSession {
     pub(crate) load: Vec<DevelopLoad>,
     pub(crate) embedded: Option<Arc<Rgba8Image>>,
     pub(crate) source: Option<Source>,
+    pub(crate) source_stamp: Option<crate::stamp::Stamp>,
     pub(crate) canvas: Option<CanvasView>,
     pub(crate) frame: Option<DevelopFrame>,
     pub(crate) before: Option<(BeforeSettings, DevelopSettings)>,
@@ -190,6 +191,12 @@ pub struct DevelopSession {
 }
 
 impl DevelopSession {
+    /// The load that owns the displayed pixels. Even the same catalog
+    /// photo can be opened again with a replacement source on disk.
+    pub fn load_id(&self) -> u64 {
+        self.generation
+    }
+
     /// The photo.
     pub fn photo(&self) -> PhotoId {
         self.photo

@@ -86,6 +86,7 @@ impl Engine {
             load: vec![DevelopLoad::Nothing],
             embedded: None,
             source: None,
+            source_stamp: None,
             canvas: None,
             frame: None,
             before: None,
@@ -99,11 +100,48 @@ impl Engine {
             read_only,
             counts: RenderCounts::default(),
         });
-        match record.kind {
+        self.begin_load(record.kind);
+        Ok(())
+    }
+
+    /// On an explicit Open of the active master, retry a failed decode or
+    /// restart a changed file. Keep the current edits, pending gesture,
+    /// canvas and before/after choices. Per-frame selection never calls this.
+    pub fn refresh_develop_source(&mut self, photo: PhotoId) {
+        let Some(current) = self.develop.as_ref().filter(|s| s.photo == photo) else {
+            return;
+        };
+        if let Some(stamp) = current.source_stamp
+            && Stamp::read(&current.path).ok() == Some(stamp)
+        {
+            return;
+        }
+        self.cancel_load_and_renders();
+        self.discard_source_previews(photo);
+        self.develop_generation += 1;
+        self.develop_loading = Some(CancelToken::default());
+        let Some(session) = self.develop.as_mut() else {
+            return;
+        };
+        session.generation = self.develop_generation;
+        session.version += 1;
+        session.load = vec![DevelopLoad::Nothing];
+        session.source = None;
+        session.source_stamp = None;
+        session.embedded = None;
+        session.frame = None;
+        session.before_frame = None;
+        session.look_frame = None;
+        session.overlay = None;
+        let kind = session.kind;
+        self.begin_load(kind);
+    }
+
+    fn begin_load(&mut self, kind: FileKind) {
+        match kind {
             FileKind::Raw => self.load_embedded(),
             FileKind::Raster => self.load_source(),
         }
-        Ok(())
     }
 
     /// Close the develop session, committing a pending edit; a commit that
@@ -177,13 +215,17 @@ impl Engine {
     /// Forget the session and the renders asked for it, and stop loading
     /// its photo.
     fn end_session(&mut self) {
+        self.cancel_load_and_renders();
+        self.develop = None;
+    }
+
+    fn cancel_load_and_renders(&mut self) {
         if let Some(loading) = self.develop_loading.take() {
             loading.cancel();
         }
         for dropped in self.renderer.clear() {
             self.renders.remove(&dropped);
         }
-        self.develop = None;
     }
 
     /// The first stage of a RAW photo: its embedded preview, then the
@@ -240,6 +282,7 @@ impl Engine {
                 let decoded = match Stamp::read(&path) {
                     Ok(stamp) => sources
                         .decode(&path, stamp)
+                        .map(|source| (source, stamp))
                         .map_err(|error| error.to_string()),
                     Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                         Err(format!("{MISSING}: {}", path.display()))
@@ -266,12 +309,13 @@ impl Engine {
         );
     }
 
-    fn source_loaded(&mut self, generation: u64, decoded: Result<Source, String>) -> bool {
+    fn source_loaded(&mut self, generation: u64, decoded: Result<(Source, Stamp), String>) -> bool {
         let Some(session) = self.session_of(generation) else {
             return false;
         };
         match decoded {
-            Ok(source) => {
+            Ok((source, stamp)) => {
+                session.source_stamp = Some(stamp);
                 session.source = Some(source);
                 session.reach(DevelopLoad::Decoded);
                 // Everything chosen while the photo was loading was waiting

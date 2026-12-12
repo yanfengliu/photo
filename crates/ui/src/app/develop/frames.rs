@@ -128,8 +128,8 @@ impl Uploaded {
 /// The Develop textures. See the [module documentation](self).
 #[derive(Default)]
 pub(crate) struct Frames {
-    /// The photo, and the session's load state count, the textures are for.
-    photo: Option<PhotoId>,
+    /// An explicit reopen can replace the pixels without changing the photo ID.
+    load_id: Option<u64>,
     pub(crate) main: Option<Uploaded>,
     pub(crate) whole: Option<Uploaded>,
     pub(crate) before: Option<Uploaded>,
@@ -241,9 +241,9 @@ impl Frames {
             self.forget();
             return;
         };
-        if self.photo != Some(session.photo()) {
+        if self.load_id != Some(session.load_id()) {
             self.forget();
-            self.photo = Some(session.photo());
+            self.load_id = Some(session.load_id());
         }
         self.layouts.note(session);
         match session.mask_overlay() {

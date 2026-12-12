@@ -3,6 +3,7 @@
 //! the background; the step is recorded when every photo is done.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use photo_core::develop::{Adj, DevelopSettings, Tone, WbPreset, WhiteBalance};
 use photo_core::meta::{FileKind, PhotoId};
@@ -118,11 +119,19 @@ impl Measured {
     }
 }
 
+/// Keep the identity of the pixels measured until the last photo has
+/// finished. An early result may wait minutes for the rest of the batch.
+struct Measurement {
+    path: PathBuf,
+    stamp: Stamp,
+    value: Measured,
+}
+
 /// An automatic run waiting for its photos.
 pub(crate) struct AutoRun {
     auto: Auto,
     photos: Vec<PhotoId>,
-    computed: HashMap<PhotoId, Measured>,
+    computed: HashMap<PhotoId, Measurement>,
 }
 
 impl Engine {
@@ -246,8 +255,12 @@ impl Engine {
                         if ctx.should_stop() {
                             return None;
                         }
-                        let result = auto.measure(&source, &settings);
-                        (Stamp::read(&path).ok() == Some(stamp)).then_some(result)
+                        let value = auto.measure(&source, &settings);
+                        (Stamp::read(&path).ok() == Some(stamp)).then_some(Measurement {
+                            path,
+                            stamp,
+                            value,
+                        })
                     });
                     Box::new(move |engine: &mut Engine| engine.auto_done(run, photo, computed))
                 },
@@ -262,7 +275,7 @@ impl Engine {
         Ok(())
     }
 
-    fn auto_done(&mut self, run: TaskId, photo: PhotoId, computed: Option<Measured>) -> bool {
+    fn auto_done(&mut self, run: TaskId, photo: PhotoId, computed: Option<Measurement>) -> bool {
         let cancelled = self.tasks.is_cancelled(run);
         let Some(task) = self.tasks.get_mut(run) else {
             return false;
@@ -322,11 +335,37 @@ impl Engine {
         if photos.is_empty() {
             return Ok(());
         }
+        // Recheck just before the single catalog write. A file may have
+        // moved, disappeared or changed after its worker handed it back.
+        let candidates = photos.len();
+        photos = self
+            .catalog
+            .photos(&photos)?
+            .into_iter()
+            .filter_map(|record| {
+                let measured = state.computed.get(&record.id)?;
+                (record.path == measured.path
+                    && Stamp::read(&record.path).ok() == Some(measured.stamp))
+                .then_some(record.id)
+            })
+            .collect();
+        match candidates - photos.len() {
+            0 => {}
+            1 => self
+                .toasts
+                .info("Skipped one photo because its source changed"),
+            count => self.toasts.info(format!(
+                "Skipped {count} photos because their sources changed"
+            )),
+        }
+        if photos.is_empty() {
+            return Ok(());
+        }
         let editable = self.editable_settings(&photos)?;
         self.write_develop(state.auto.label(), editable, |photo, current, _| {
             let mut next = current.clone();
             if let Some(result) = state.computed.get(&photo) {
-                result.apply(&mut next);
+                result.value.apply(&mut next);
             }
             next
         })
