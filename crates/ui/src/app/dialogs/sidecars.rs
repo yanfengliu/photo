@@ -173,14 +173,17 @@ impl SidecarDialog {
                     return true;
                 }
                 if task.state == TaskState::Cancelled && issues.is_empty() {
-                    cx.say(if *kind == TaskKind::SaveMetadata {
-                        "Stopped saving. Any sidecars already written were kept."
-                    } else {
-                        "Cancelled. No sidecar changes were applied."
-                    });
+                    cx.say(stopped(*kind));
                     return false;
                 }
-                !issues.is_empty() && report(ctx, issues, &task.state)
+                !issues.is_empty()
+                    && report(
+                        ctx,
+                        issues,
+                        &task.state,
+                        *kind,
+                        cx.engine.missing_sidecars(task.id),
+                    )
             }
         }
     }
@@ -269,14 +272,35 @@ fn confirm(ui: &mut Ui, plan: &SidecarPlan, direction: &mut SidecarDirection) {
     }
 }
 
-fn report(ctx: &egui::Context, issues: &[FileIssue], state: &TaskState) -> bool {
+fn stopped(kind: TaskKind) -> &'static str {
+    if kind == TaskKind::SaveMetadata {
+        "Stopped saving. Any sidecars already written were kept."
+    } else {
+        "Cancelled. No sidecar changes were applied."
+    }
+}
+
+fn report(
+    ctx: &egui::Context,
+    issues: &[FileIssue],
+    state: &TaskState,
+    kind: TaskKind,
+    missing: u64,
+) -> bool {
     let result = Dialog::new("XMP Report").notice("Done").show(ctx, |ui| {
         if let TaskState::Failed(error) = state {
             ui.label(error);
         } else if *state == TaskState::Cancelled {
-            ui.label("Cancelled. Any sidecars already written were kept.");
+            ui.label(stopped(kind));
         } else {
             ui.label("Some files or settings could not be transferred.");
+        }
+        if missing == 1 {
+            ui.weak("1 original had no XMP sidecar and stayed unchanged.");
+        } else if missing > 1 {
+            ui.weak(format!(
+                "{missing} originals had no XMP sidecars and stayed unchanged."
+            ));
         }
         ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
             for issue in issues {

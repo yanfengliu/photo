@@ -211,6 +211,21 @@ fn io_error(action: &'static str, path: &Path, source: io::Error) -> XmpError {
 /// The file's bytes, or `None` when there is no such file. Nothing past
 /// [`MAX_SIDECAR_BYTES`] is read.
 fn read_bytes(path: &Path) -> Result<Option<Vec<u8>>, XmpError> {
+    // Opening an unattended named pipe would block a worker before a
+    // cancellation could reach it. Follow ordinary links on reads, but
+    // only a regular file can contain a packet.
+    match fs::metadata(path) {
+        Ok(metadata) if !metadata.is_file() => {
+            let error = io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the sidecar is not a regular file",
+            );
+            return Err(io_error("read", path, error));
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(io_error("read", path, error)),
+    }
     let file = match File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),

@@ -11,6 +11,30 @@ use photo_xmp::{ImageInfo, XmpData, XmpError, read_sidecar, sidecar_path, write_
 
 const RAW: ImageInfo = ImageInfo::new(FileKind::Raw);
 
+#[test]
+fn a_sidecar_must_be_a_regular_file_before_a_reader_can_wait_on_it() {
+    use std::io::ErrorKind;
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("frame.xmp");
+    let refused = |path: &Path| {
+        assert!(matches!(
+            read_sidecar(path, RAW),
+            Err(XmpError::Io { action: "read", source, .. })
+                if source.kind() == ErrorKind::InvalidInput
+        ));
+    };
+    #[cfg(unix)]
+    {
+        // A device as a safe stand-in for an unattended named pipe.
+        // Opening the pipe would hang a regressed test as well as the UI.
+        let link = folder.path().join("linked.xmp");
+        std::os::unix::fs::symlink("/dev/null", &link).unwrap();
+        refused(&link);
+    }
+    fs::create_dir(&path).unwrap();
+    refused(&path);
+}
+
 fn sample() -> XmpData {
     let mut settings = DevelopSettings::default_for(FileKind::Raw);
     settings.tone.exposure = 0.75;

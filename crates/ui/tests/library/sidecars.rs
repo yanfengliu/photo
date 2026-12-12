@@ -141,6 +141,8 @@ fn read_can_be_stopped_before_it_replaces_the_catalog_and_never_saves_back() -> 
     app.click(Role::RadioButton, "Read into Photo")?;
     app.click(Role::Button, "Read XMP")?;
     assert!(app.app().dialog_open());
+    app.press_key(Key::Num1, Modifiers::NONE)?;
+    assert_eq!(app.app().engine().photo(photo)?.rating, Rating::new(5));
     app.press_key(Key::Escape, Modifiers::NONE)?;
     app.app_mut().hold_results(false);
     settle(&mut app)?;
@@ -148,6 +150,44 @@ fn read_can_be_stopped_before_it_replaces_the_catalog_and_never_saves_back() -> 
     assert_eq!(last.state, TaskState::Cancelled);
     assert_eq!(app.app().engine().photo(photo)?.rating, Rating::new(5));
     assert_eq!(fs::read(sidecar)?, bytes);
+    Ok(())
+}
+
+#[test]
+fn a_read_reports_both_missing_and_broken_sidecars_in_one_selection() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let missing = write_dng(dir.path(), "outside.dng", 310, 200);
+    let broken = write_dng(dir.path(), "broken.dng", 330, 240);
+    let valid = write_dng(dir.path(), "valid.dng", 300, 200);
+    let studio = Studio::new();
+    let mut app = studio.app_with(vec![missing, broken.clone(), valid.clone()]);
+    settle(&mut app)?;
+    let first = id(&app, "outside.dng");
+    let last = id(&app, "valid.dng");
+    app.press_key(Key::A, Modifiers::COMMAND)?;
+    app.press_key(Key::Num4, Modifiers::NONE)?;
+    fs::write(broken.with_extension("xmp"), b"<broken")?;
+    fs::write(
+        valid.with_extension("xmp"),
+        r##"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+        <rdf:Description xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="2"/>
+        </rdf:RDF>"##,
+    )?;
+    app.click(Role::Button, "XMP…")?;
+    app.click(Role::RadioButton, "Read into Photo")?;
+    app.click(Role::Button, "Read XMP")?;
+    settle(&mut app)?;
+    assert_eq!(app.app().engine().photo(first)?.rating, Rating::new(4));
+    assert_eq!(app.app().engine().photo(last)?.rating, Rating::new(2));
+    assert!(shows(&app, "broken.xmp"));
+    assert!(shows(
+        &app,
+        "1 original had no XMP sidecar and stayed unchanged."
+    ));
+    app.click(Role::Button, "Done")?;
+    app.press_key(Key::Z, Modifiers::COMMAND)?;
+    settle(&mut app)?;
+    assert_eq!(app.app().engine().photo(last)?.rating, Rating::new(4));
     Ok(())
 }
 

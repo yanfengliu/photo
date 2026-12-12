@@ -1,7 +1,7 @@
 //! A confirmation names a fixed set of originals. Selection, filters or
 //! a relink must never silently redirect it to another sidecar.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use photo_catalog::{PhotoRecord, same_name_key};
@@ -77,6 +77,48 @@ fn conflict(paths: impl Iterator<Item = impl AsRef<Path>>) -> Option<PathBuf> {
     None
 }
 
+// Resolve folders once, and only for a basename that occurs in more
+// than one directory. Different spellings can reach the same folder via
+// a link or ".." even before the sidecar exists.
+fn check_folders(records: &[PhotoRecord]) -> Result<(), EngineError> {
+    let mut groups = HashMap::<String, Vec<PathBuf>>::new();
+    for record in records {
+        let path = photo_xmp::sidecar_path(&record.path, record.kind);
+        let name = path.file_name().unwrap_or_default();
+        groups
+            .entry(same_name_key(&name.to_string_lossy()))
+            .or_default()
+            .push(path);
+    }
+    let mut folders = HashMap::new();
+    for paths in groups.values().filter(|group| group.len() > 1) {
+        let mut seen = HashSet::new();
+        for path in paths {
+            let parent = path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or(Path::new("."));
+            let resolved = folders
+                .entry(parent)
+                .or_insert_with(|| parent.canonicalize())
+                .as_ref()
+                .map_err(|error| {
+                    EngineError::NotEditable(format!(
+                        "Could not verify the XMP folder {}: {error}",
+                        parent.display()
+                    ))
+                })?;
+            if !seen.insert(same_name_key(&resolved.to_string_lossy())) {
+                return Err(EngineError::NotEditable(format!(
+                    "Two originals share {}. Select one at a time.",
+                    path.display()
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Engine {
     /// Resolve a selection once for display and confirmation. No file I/O.
     pub fn sidecar_plan(&self, target: &Target) -> Result<SidecarPlan, EngineError> {
@@ -131,16 +173,7 @@ impl Engine {
         let photos = self.resolve(target);
         let mut records = self.catalog.photos(&photos)?;
         records.retain(|record| record.master_id.is_none());
-        if let Some(shared) = conflict(
-            records
-                .iter()
-                .map(|r| photo_xmp::sidecar_path(&r.path, r.kind)),
-        ) {
-            return Err(EngineError::NotEditable(format!(
-                "Two originals share {}. Select one at a time.",
-                shared.display()
-            )));
-        }
+        check_folders(&records)?;
         Ok(records)
     }
 }

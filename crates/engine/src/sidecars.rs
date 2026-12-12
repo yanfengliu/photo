@@ -54,10 +54,16 @@ pub(crate) fn image_info(kind: FileKind, width: u32, height: u32) -> ImageInfo {
 #[derive(Default)]
 pub(crate) struct Sidecars {
     runs: HashMap<TaskId, Run>,
-    reports: VecDeque<(TaskId, Vec<FileIssue>)>,
+    reports: VecDeque<Report>,
     /// The order of the saves of each sidecar.
     order: SaveOrder,
     write_root: Option<PathBuf>,
+}
+
+struct Report {
+    task: TaskId,
+    issues: Vec<FileIssue>,
+    missing: u64,
 }
 
 #[derive(Default)]
@@ -188,8 +194,17 @@ impl Engine {
         self.sidecars
             .reports
             .iter()
-            .find(|(id, _)| *id == task)
-            .map(|(_, issues)| issues.as_slice())
+            .find(|report| report.task == task)
+            .map(|report| report.issues.as_slice())
+    }
+
+    /// Originals without a sidecar in a finished read, excluding errors.
+    pub fn missing_sidecars(&self, task: TaskId) -> u64 {
+        self.sidecars
+            .reports
+            .iter()
+            .find(|report| report.task == task)
+            .map_or(0, |report| report.missing)
     }
 
     /// What a sidecar should say about a photo, with a note when its
@@ -341,9 +356,18 @@ impl Engine {
                 ));
             }
         }
+        let missing = self
+            .tasks
+            .get(task)
+            .filter(|info| info.kind == TaskKind::ReadMetadata && !cancelled)
+            .map_or(0, |info| info.total.saturating_sub(found + info.errors));
         self.tasks.finish(task, state);
         self.sidecars.order.forget_idle();
-        self.sidecars.reports.push_back((task, run.issues));
+        self.sidecars.reports.push_back(Report {
+            task,
+            issues: run.issues,
+            missing,
+        });
         if self.sidecars.reports.len() > REPORTS_KEPT {
             self.sidecars.reports.pop_front();
         }
