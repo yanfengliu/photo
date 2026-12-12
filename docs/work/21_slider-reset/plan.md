@@ -1,6 +1,6 @@
 # Undo a slider reset in one step
 
-Status: active
+Status: complete
 Owner: Codex
 Created: 2026-12-12
 Updated: 2026-12-12
@@ -29,4 +29,4 @@ Codex owns implementation and validation from `d13fad1b1a36040f5a8c4a7d4e4d4ee72
 
 ## Outcome
 
-In progress.
+Completed in Photo 0.3.10. A double-click resets a Develop slider in one history step. One Undo restores the previous edit, including a custom white balance. A reset of an unchanged setting leaves Undo alone. The [verification](reviews/1_implementation.md#verification) covers separate presses, slight movements and the desktop checks.
