@@ -13,7 +13,8 @@
 //! watched the same way, against what the cache file says it was made
 //! from. While the original stays away the preview is kept. When the
 //! original is back as it was, the photo stops counting as missing; when it
-//! is back changed, the preview is made again.
+//! is back changed, the preview is made again. A fallback from a previous
+//! renderer is also replaced as soon as the original is back.
 //!
 //! At most one worker is looking at any time, at everything that is due,
 //! one file after the other; what becomes due meanwhile waits for the next
@@ -28,6 +29,7 @@ use std::time::Instant;
 
 use photo_core::meta::PhotoId;
 
+use super::job::PreviewStamp;
 use super::{PreviewSize, Previews};
 use crate::engine::{Context, Engine};
 use crate::jobs::Lane;
@@ -36,7 +38,7 @@ use crate::stamp::Stamp;
 /// What is known of the source file of a preview held in memory.
 pub(super) struct Watch {
     /// What the file looked like when the preview's pixels were made.
-    stamp: Stamp,
+    stamp: PreviewStamp,
     /// When it was last looked at.
     looked: Instant,
     /// It is waiting to be looked at, or being looked at: it is not asked
@@ -49,7 +51,7 @@ pub(super) struct Look {
     photo: PhotoId,
     size: PreviewSize,
     /// What the preview was made from.
-    stamp: Stamp,
+    stamp: PreviewStamp,
     path: PathBuf,
 }
 
@@ -66,7 +68,7 @@ enum Seen {
 impl Look {
     fn see(&self) -> Seen {
         match Stamp::read(&self.path) {
-            Ok(now) if now == self.stamp => Seen::Same,
+            Ok(now) if PreviewStamp::Source(now) == self.stamp => Seen::Same,
             Ok(_) => Seen::Changed,
             Err(_) => Seen::Away,
         }
@@ -96,7 +98,7 @@ impl Engine {
         &mut self,
         photo: PhotoId,
         size: PreviewSize,
-        stamp: Option<Stamp>,
+        stamp: Option<PreviewStamp>,
     ) {
         let key = (photo, size);
         let Some(stamp) = stamp else {
@@ -142,9 +144,9 @@ impl Engine {
         };
         for size in PreviewSize::ALL {
             if let Some(watch) = self.previews.stamps.get(&(photo, size))
-                && watch.stamp != stamp
+                && watch.stamp != PreviewStamp::Source(stamp)
             {
-                if watch.looked >= requested {
+                if watch.stamp != PreviewStamp::OfflineOnly && watch.looked >= requested {
                     self.invalidate_detail(photo);
                 }
                 self.discard_preview(photo, size);
@@ -168,7 +170,7 @@ impl Engine {
                 .previews
                 .stamps
                 .get(&(photo, size))
-                .is_none_or(|watch| Some(watch.stamp) != stamp)
+                .is_none_or(|watch| Some(watch.stamp) != stamp.map(PreviewStamp::Source))
             {
                 self.discard_preview(photo, size);
             }

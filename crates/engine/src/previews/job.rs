@@ -17,7 +17,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use photo_core::develop::DevelopSettings;
+use photo_core::develop::{DevelopSettings, WbPreset};
 use photo_core::meta::{FileKind, PhotoId};
 use photo_develop::CancelToken;
 
@@ -38,14 +38,20 @@ pub(crate) enum SourceSeen {
     Unknown,
 }
 
+/// An earlier renderer's preview can stand in for a missing original,
+/// but must be replaced when it returns, even if the file is unchanged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PreviewStamp {
+    Source(Stamp),
+    OfflineOnly,
+}
+
 /// The outcome of a preview job.
 pub(crate) struct JobResult {
     pub(crate) preview: Result<Preview, String>,
     pub(crate) source: SourceSeen,
-    /// The stamp of the source file the pixels were made from: read by
-    /// this job, or, when the file was away, taken from the cache file the
-    /// pixels came from. Always there when there are pixels.
-    pub(crate) stamp: Option<Stamp>,
+    /// How to verify these pixels against an available original.
+    pub(super) stamp: Option<PreviewStamp>,
 }
 
 /// Everything a worker needs to make one preview, captured on the engine's
@@ -67,7 +73,19 @@ pub(crate) struct PreviewJob {
 
 impl PreviewJob {
     pub(crate) fn run(self, interim: &dyn Fn(Preview)) -> JobResult {
-        let file = disk::file_path(&self.root, self.photo, self.size, self.version);
+        // The old cache does not say whether a camera applied the gains.
+        // Decode decides from the contents, independently of the suffix.
+        // Leave As Shot, raster and unreadable edits on the original key.
+        let balanced = self.kind == FileKind::Raw
+            && self
+                .settings
+                .as_ref()
+                .is_some_and(|s| s.white_balance.preset != WbPreset::AsShot);
+        let file = if balanced {
+            disk::balanced_path(&self.root, self.photo, self.size, self.version)
+        } else {
+            disk::file_path(&self.root, self.photo, self.size, self.version)
+        };
         let stamp = match fs::metadata(&self.path) {
             Ok(metadata) => Stamp::of(&metadata),
             Err(error) if error.kind() == io::ErrorKind::NotFound => return self.offline(&file),
@@ -99,7 +117,7 @@ impl PreviewJob {
                     header.histogram,
                 )),
                 source: SourceSeen::Present,
-                stamp: Some(stamp),
+                stamp: Some(PreviewStamp::Source(stamp)),
             };
         }
         if let (FileKind::Raw, Some(settings)) = (self.kind, &self.settings)
@@ -160,25 +178,36 @@ impl PreviewJob {
                         header.histogram,
                     )),
                     source: SourceSeen::Present,
-                    stamp: Some(stamp),
+                    stamp: Some(PreviewStamp::Source(stamp)),
                 }
             }
             Err(RenderError::Missing) => self.offline(&file),
             Err(RenderError::Failed(reason)) => JobResult {
                 preview: Err(reason),
                 source: SourceSeen::Present,
-                stamp: Some(stamp),
+                stamp: Some(PreviewStamp::Source(stamp)),
             },
         }
     }
 
-    /// The source is gone: show the last preview written for this version,
-    /// if there is one. There is no file to check it against now; what the
-    /// cache file says it was made from is handed on, so that the source
-    /// can be checked against it when it is back.
+    /// Without an original, prefer the current renderer's preview. Let
+    /// the previous one stand in only until the original is available.
     fn offline(&self, file: &Path) -> JobResult {
-        let (preview, stamp) = match disk::read(file) {
-            Some((header, image)) if header.version == self.version && header.size == self.size => {
+        let read = |path: &Path| {
+            disk::read(path)
+                .filter(|(header, _)| header.version == self.version && header.size == self.size)
+        };
+        let found = read(file)
+            .map(|(h, image)| (PreviewStamp::Source(h.source), h, image))
+            .or_else(|| {
+                let previous = disk::file_path(&self.root, self.photo, self.size, self.version);
+                if previous == file {
+                    return None;
+                }
+                read(&previous).map(|(h, image)| (PreviewStamp::OfflineOnly, h, image))
+            });
+        let (preview, stamp) = match found {
+            Some((stamp, header, image)) => {
                 let preview = Preview::new(
                     image,
                     self.version,
@@ -186,7 +215,7 @@ impl PreviewJob {
                     header.origin,
                     header.histogram,
                 );
-                (Ok(preview), Some(header.source))
+                (Ok(preview), Some(stamp))
             }
             _ => (
                 Err(format!("the file is missing: {}", self.path.display())),

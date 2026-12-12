@@ -6,6 +6,8 @@ One entry per version, newest first. Versions through 0.2.10 belong to the previ
 
 A custom white balance on a Sony A7R V Medium or Small ARW could turn grass pink. Temperature, Tint and the eyedropper now account for the balance the camera has already applied. As Shot keeps its previous appearance. Check any custom values you chose to compensate for the cast, including those from XMP. If usable capture levels are missing, Photo uses daylight as the starting point for these controls.
 
+The first time you view a RAW with white balance set to anything other than As Shot, Photo rebuilds older Library previews in the background. Offline photos keep their last preview until the original is available.
+
 ## 0.3.7 — 2026-12-12
 
 While you adjust an image, Photo can stop an outdated preview partway through a noise reduction pass. This applies to the whole photo and to local masks. Saved edits and denoise strengths stay the same.

@@ -208,7 +208,11 @@ impl<R: Read + Seek> Walk<'_, R> {
             return Some(field[..size as usize].to_vec());
         }
         let offset = u64::from(self.order.u32(field));
-        if size > MAX_VALUE_BYTES || size > self.budget || offset.checked_add(size)? > self.len {
+        if offset < 8
+            || size > MAX_VALUE_BYTES
+            || size > self.budget
+            || offset.checked_add(size)? > self.len
+        {
             return None;
         }
         let mut value = vec![0u8; size as usize];

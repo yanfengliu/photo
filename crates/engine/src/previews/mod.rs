@@ -36,6 +36,8 @@ mod loupe;
 mod recheck;
 pub(crate) mod render;
 mod types;
+#[cfg(test)]
+mod upgrade;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};

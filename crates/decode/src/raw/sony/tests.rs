@@ -60,7 +60,10 @@ fn missing_or_invalid_balance_keeps_as_shot_and_anchors_manual_controls_at_dayli
     let original = camera();
     let d65 = Chromaticity::D65.to_xyz().map(|v| v as f32);
     let daylight = mat3_apply(&original.xyz_to_camera, d65);
+    let mut header = sample([2536, 1024, 1024, 1778]);
+    header[36..40].copy_from_slice(&7_u32.to_le_bytes());
     for bytes in [
+        header,
         vec![],
         sample([0, 1024, 1024, 1715]),
         sample([2400, 1024, -1, 1715]),

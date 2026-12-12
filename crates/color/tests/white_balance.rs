@@ -162,6 +162,37 @@ fn as_shot_gains_round_trip_through_temperature_and_tint() {
 }
 
 #[test]
+fn sensor_gain_limit_applies_before_accounting_for_an_encoded_balance() {
+    let shot = [2.4765625, 1.0, 1.7363281];
+    let native = CameraColor {
+        as_shot_gains: shot,
+        ..camera()
+    };
+    let reduced = CameraColor {
+        as_shot_gains: [1.0; 3],
+        applied_gains: shot,
+        ..native
+    };
+    let setting = custom(2000.0, 45.0);
+    let full = camera_gains(&native, &setting);
+    assert_eq!(full[2], 64.0);
+    let gain = camera_gains(&reduced, &setting);
+    for i in 0..3 {
+        assert!(
+            (gain[i] * shot[i] - full[i]).abs() < 1e-5,
+            "{gain:?} vs {full:?}"
+        );
+    }
+    // An unusually small prior balance cannot remove the safety bound
+    // on what we actually apply to pixels either.
+    let unusual = CameraColor {
+        applied_gains: [1.0, 1.0, 0.1],
+        ..reduced
+    };
+    assert_eq!(camera_gains(&unusual, &setting)[2], 64.0);
+}
+
+#[test]
 fn a_higher_kelvin_setting_renders_warmer() {
     // Telling the developer the light was bluer (higher kelvin) makes it
     // compensate toward red.

@@ -93,17 +93,20 @@ pub fn camera_gains_for_temp_tint(camera: &CameraColor, kelvin: f32, tint: f32) 
         f64::from(kelvin.clamp(KELVIN_MIN, KELVIN_MAX)),
         f64::from(tint.clamp(-RAW_TINT_LIMIT, RAW_TINT_LIMIT)),
     );
-    let sensor = apply_d(&matrix, xy.to_xyz());
-    let encoded = usable_gains(camera.applied_gains);
-    let response: [f64; 3] = std::array::from_fn(|i| sensor[i] * f64::from(encoded[i]));
+    let response = apply_d(&matrix, xy.to_xyz());
     if response.iter().any(|v| !v.is_finite() || *v <= 0.0) {
         return fallback;
     }
-    usable_gains([
-        (response[1] / response[0]) as f32,
-        1.0,
-        (response[1] / response[2]) as f32,
-    ])
+    // Limit the requested sensor gain before removing any encoded balance.
+    // Otherwise a reduced RAW could effectively exceed the mosaic's limit.
+    // Also keep the multiplier applied to the actual pixels bounded.
+    let encoded = usable_gains(camera.applied_gains);
+    let remaining = |i: usize| {
+        let requested =
+            (response[1] / response[i]).clamp(f64::from(GAIN_RANGE.0), f64::from(GAIN_RANGE.1));
+        (requested * f64::from(encoded[1]) / f64::from(encoded[i])) as f32
+    };
+    usable_gains([remaining(0), 1.0, remaining(2)])
 }
 
 /// The white-balance multipliers for a camera source: the file's own gains

@@ -4,7 +4,8 @@
 //! where the bucket is the low byte of the id in hex, so no directory grows
 //! past a few hundred entries. Each photo has a directory of its own, which
 //! is all that writing a newer version has to look at to delete the older
-//! ones.
+//! ones. A RAW with a changed white balance uses the same file with a
+//! `wb-` prefix to avoid reusing colours rendered before the Sony fix.
 //!
 //! Each file is an ordinary baseline JPEG that also carries, in a comment
 //! segment right after its header, what it was made from: the develop
@@ -30,6 +31,7 @@ use crate::stamp::Stamp;
 
 const MAGIC: &[u8; 8] = b"PHOTOPRV";
 const FORMAT: u8 = 1;
+const BALANCED: &str = "wb-";
 const START_OF_IMAGE: [u8; 2] = [0xff, 0xd8];
 const APP0: u8 = 0xe0;
 const COMMENT: u8 = 0xfe;
@@ -48,6 +50,16 @@ pub(crate) struct Header {
 /// The file for one photo, size and develop version.
 pub(crate) fn file_path(root: &Path, photo: PhotoId, size: PreviewSize, version: u64) -> PathBuf {
     photo_dir(root, photo).join(format!("{}-{version}.jpg", size.file_tag()))
+}
+
+/// Keep the same disposable JPEG and header. Only the lookup key changes.
+pub(crate) fn balanced_path(
+    root: &Path,
+    photo: PhotoId,
+    size: PreviewSize,
+    version: u64,
+) -> PathBuf {
+    photo_dir(root, photo).join(format!("{BALANCED}{}-{version}.jpg", size.file_tag()))
 }
 
 fn photo_dir(root: &Path, photo: PhotoId) -> PathBuf {
@@ -127,6 +139,7 @@ fn versions(root: &Path, photo: PhotoId, size: PreviewSize) -> Vec<(u64, PathBuf
             let version = entry
                 .file_name()
                 .to_str()
+                .map(|name| name.strip_prefix(BALANCED).unwrap_or(name))
                 .and_then(|name| name.strip_prefix(&prefix))
                 .and_then(|rest| rest.strip_suffix(".jpg"))
                 .and_then(|number| number.parse::<u64>().ok())?;

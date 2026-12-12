@@ -69,6 +69,21 @@ fn a_file_this_code_did_not_write_reads_as_absent() {
 }
 
 #[test]
+fn both_white_balance_keys_observe_the_same_cache_versions() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let photo = PhotoId(7);
+    let size = PreviewSize::Standard;
+    let path = balanced_path(root, photo, size, 9);
+    write(&path, &header(9, None), &gradient(8, 8)).unwrap();
+    assert!(newer_exists(root, photo, size, 8));
+    remove_older(root, photo, size, 9);
+    assert!(path.exists());
+    remove_older(root, photo, size, 10);
+    assert!(!path.exists());
+}
+
+#[test]
 fn writing_a_version_can_delete_the_older_ones_of_the_same_size() {
     let dir = tempfile::tempdir().unwrap();
     let image = gradient(8, 8);
