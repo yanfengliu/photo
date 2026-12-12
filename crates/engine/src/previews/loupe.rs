@@ -33,13 +33,15 @@ pub enum LoupeDetail {
 
 pub(super) struct Request {
     pub(super) photo: PhotoId,
+    pub(super) stamp: Option<Stamp>,
     version: u64,
     view: View,
     cancel: CancelToken,
     // Panning a mask-heavy edit shouldn't parse its JSON every frame.
     settings: Option<Arc<DevelopSettings>>,
     detail: LoupeDetail,
-    since: Instant,
+    /// When requested, or when a failure started its retry delay.
+    pub(super) since: Instant,
 }
 
 impl Request {
@@ -86,6 +88,7 @@ impl Engine {
         let cancel = CancelToken::new();
         self.previews.loupe = Some(Request {
             photo,
+            stamp: None,
             version,
             view,
             cancel: cancel.clone(),
@@ -96,9 +99,9 @@ impl Engine {
         let settings = match settings {
             Ok(settings) => settings,
             Err(error) => {
-                let detail = LoupeDetail::Failed(error.to_string());
-                self.finish_loupe(&cancel, detail.clone());
-                return detail;
+                let reason = error.to_string();
+                self.finish_loupe(&cancel, Err(reason.clone()));
+                return LoupeDetail::Failed(reason);
             }
         };
         let sources = self.sources.clone();
@@ -109,26 +112,14 @@ impl Engine {
             None,
             move |_| {
                 let result = render(&subject.path, &sources, &settings, view, &cancel);
-                Box::new(move |engine| {
-                    if cancel.is_cancelled() {
-                        return false;
-                    }
-                    let detail = match result {
-                        Ok(tile) => {
-                            engine.remember_size(photo, version, tile.size);
-                            LoupeDetail::Ready(Arc::new(tile.image))
-                        }
-                        Err(reason) => LoupeDetail::Failed(reason),
-                    };
-                    engine.finish_loupe(&cancel, detail)
-                })
+                Box::new(move |engine| engine.finish_loupe(&cancel, result))
             },
             move |engine, failure| {
                 let reason = match failure {
                     JobFailure::Skipped => "Cancelled".into(),
                     JobFailure::Panicked(reason) => reason,
                 };
-                engine.finish_loupe(&failed, LoupeDetail::Failed(reason))
+                engine.finish_loupe(&failed, Err(reason))
             },
         );
         LoupeDetail::Pending
@@ -143,19 +134,32 @@ impl Engine {
 
     // A pan away and back can ask for exactly the same pixels again.
     // Check the original request's token even for a late failure.
-    fn finish_loupe(&mut self, cancel: &CancelToken, detail: LoupeDetail) -> bool {
-        if !cancel.is_cancelled()
-            && let Some(request) = &mut self.previews.loupe
-        {
-            request.detail = detail;
-            request.since = Instant::now();
-            return true;
+    fn finish_loupe(&mut self, cancel: &CancelToken, result: Result<Tile, String>) -> bool {
+        if cancel.is_cancelled() {
+            return false;
         }
-        false
+        let Some(request) = &mut self.previews.loupe else {
+            return false;
+        };
+        match result {
+            Ok(tile) => {
+                request.stamp = Some(tile.stamp);
+                request.detail = LoupeDetail::Ready(Arc::new(tile.image));
+                let (photo, version) = (request.photo, request.version);
+                self.remember_size(photo, version, tile.size);
+                self.reconcile_loupe(photo);
+            }
+            Err(reason) => {
+                request.since = Instant::now();
+                request.detail = LoupeDetail::Failed(reason);
+            }
+        }
+        true
     }
 }
 
 struct Tile {
+    stamp: Stamp,
     size: (u32, u32),
     image: Rgba8Image,
 }
@@ -185,5 +189,5 @@ fn render(
     let image = Renderer::new()
         .render_rgba8(&request, cancel)
         .ok_or("Cancelled")?;
-    Ok(Tile { size, image })
+    Ok(Tile { size, image, stamp })
 }

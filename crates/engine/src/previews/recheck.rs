@@ -123,6 +123,50 @@ impl Engine {
             looking,
         };
         self.previews.stamps.insert(key, watch);
+        self.reconcile_loupe(photo);
+    }
+
+    /// The preview and detail jobs can read different versions of the file
+    /// and finish in either order. If their work could have overlapped,
+    /// retire both on disagreement. A preview already held before the
+    /// request (e.g. from an offline cache) is known to be older.
+    pub(super) fn reconcile_loupe(&mut self, photo: PhotoId) {
+        let Some((stamp, requested)) = self
+            .previews
+            .loupe
+            .as_ref()
+            .filter(|request| request.photo == photo)
+            .and_then(|request| request.stamp.map(|stamp| (stamp, request.since)))
+        else {
+            return;
+        };
+        for size in PreviewSize::ALL {
+            if let Some(watch) = self.previews.stamps.get(&(photo, size))
+                && watch.stamp != stamp
+            {
+                if watch.looked >= requested {
+                    self.invalidate_detail(photo);
+                }
+                self.discard_preview(photo, size);
+            }
+        }
+    }
+
+    fn discard_preview(&mut self, photo: PhotoId, size: PreviewSize) {
+        self.previews.forget_watch(&(photo, size));
+        self.previews.memory(size).remove(&photo);
+    }
+
+    fn invalidate_detail(&mut self, photo: PhotoId) {
+        if self
+            .previews
+            .loupe
+            .as_ref()
+            .is_some_and(|r| r.photo == photo)
+        {
+            self.clear_loupe();
+        }
+        self.shapes.remove(&photo);
     }
 
     /// A preview was served from memory: have its source file looked at
@@ -200,17 +244,8 @@ impl Engine {
                     }
                 }
                 Seen::Changed => {
-                    self.previews.forget_watch(&key);
-                    self.previews.memory(look.size).remove(&look.photo);
-                    if self
-                        .previews
-                        .loupe
-                        .as_ref()
-                        .is_some_and(|r| r.photo == look.photo)
-                    {
-                        self.clear_loupe();
-                    }
-                    self.shapes.remove(&look.photo);
+                    self.discard_preview(look.photo, look.size);
+                    self.invalidate_detail(look.photo);
                     changed = true;
                 }
             }

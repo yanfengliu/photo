@@ -29,6 +29,80 @@ fn shape(preview: &Preview) -> (u32, u32) {
 }
 
 #[test]
+fn preview_and_detail_must_show_the_same_file_in_either_delivery_order() {
+    use crate::LoupeDetail;
+    for detail_first in [true, false] {
+        let (_files_dir, files) = jpegs(1, 96, 64);
+        let (_dir, mut engine, ids) = engine_with(&files, 1);
+        let photo = ids[0];
+        let rect = photo_core::geom::Rect::from_size(42.0, 40.0);
+        engine.previews.recheck_after = NEVER;
+        engine.loupe_detail(photo, rect);
+        let old_detail = next_event(&engine);
+        replace(&files[0]);
+        engine.standard_preview(photo);
+        let new_preview = next_event(&engine);
+        let deliveries = if detail_first {
+            [old_detail, new_preview]
+        } else {
+            [new_preview, old_detail]
+        };
+        for delivery in deliveries {
+            engine.handle(delivery);
+        }
+        assert!(engine.wait_idle(PATIENCE));
+        assert!(
+            matches!(engine.loupe_detail(photo, rect), LoupeDetail::Pending),
+            "the old tile must be retired, detail_first={detail_first}"
+        );
+        engine.standard_preview(photo);
+        assert!(engine.wait_idle(PATIENCE));
+        assert!(matches!(
+            engine.loupe_detail(photo, rect),
+            LoupeDetail::Ready(_)
+        ));
+        assert_eq!(engine.displayed_size(photo), Some((64, 96)));
+        assert_eq!(
+            shape(engine.standard_preview(photo).ready().unwrap()),
+            (64, 96)
+        );
+    }
+}
+
+#[test]
+fn a_detail_requested_after_a_cached_preview_replaces_only_the_stale_preview() {
+    use crate::LoupeDetail;
+    let (_files_dir, files) = jpegs(1, 96, 64);
+    let (_dir, mut engine, ids) = engine_with(&files, 1);
+    let photo = ids[0];
+    engine.previews.recheck_after = NEVER;
+    engine.standard_preview(photo);
+    assert!(engine.wait_idle(PATIENCE));
+    replace(&files[0]);
+    let rect = photo_core::geom::Rect::from_size(42.0, 40.0);
+    engine.loupe_detail(photo, rect);
+    assert!(engine.wait_idle(PATIENCE));
+    assert!(matches!(
+        engine.loupe_detail(photo, rect),
+        LoupeDetail::Ready(_)
+    ));
+    assert_eq!(engine.displayed_size(photo), Some((64, 96)));
+    assert!(matches!(
+        engine.standard_preview(photo),
+        PreviewState::Pending
+    ));
+    assert!(engine.wait_idle(PATIENCE));
+    assert_eq!(
+        shape(engine.standard_preview(photo).ready().unwrap()),
+        (64, 96)
+    );
+    assert!(matches!(
+        engine.loupe_detail(photo, rect),
+        LoupeDetail::Ready(_)
+    ));
+}
+
+#[test]
 fn replacing_the_file_invalidates_loupe_detail_and_refines_the_output_size() {
     use crate::LoupeDetail;
     let (_files_dir, files) = jpegs(1, 96, 64);

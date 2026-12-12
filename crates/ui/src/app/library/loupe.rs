@@ -39,8 +39,8 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         .textures
         .photo(ui.ctx(), cx.engine, photo.id, PreviewSize::Thumbnail);
     let shown = standard.or(thumbnail);
-    // Use the developed shape before the first pixels arrive. The embedded
-    // preview may have a different crop, and the standard is downsampled.
+    // Only 1:1 needs the full output size. Fit and Fill must follow the
+    // preview's aspect even if a replacement differs from catalog metadata.
     let natural = cx
         .engine
         .displayed_size(photo.id)
@@ -58,6 +58,13 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
     };
 
+    let size_for = |zoom| {
+        let pixels = match zoom {
+            Zoom::Fit | Zoom::Fill => shown.map_or(natural, |preview| preview.pixels),
+            Zoom::OneToOne => natural,
+        };
+        image_size(zoom, pixels, view_for(zoom).size(), pixels_per_point)
+    };
     let response = ui.interact(
         stage,
         ui.make_persistent_id("loupe"),
@@ -65,7 +72,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     );
     let loupe = &mut cx.ui.loupe;
     let view = view_for(loupe.zoom);
-    let size = image_size(loupe.zoom, natural, view.size(), pixels_per_point);
+    let size = size_for(loupe.zoom);
     if !size.is_finite() || size.x <= 0.0 || size.y <= 0.0 {
         return;
     }
@@ -82,7 +89,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         zoom_at(loupe, image, pointer, natural, view, pixels_per_point);
     }
     let view = view_for(loupe.zoom);
-    let size = image_size(loupe.zoom, natural, view.size(), pixels_per_point);
+    let size = size_for(loupe.zoom);
     let offset = clamp_pan(loupe.pan * size, size, view.size());
     loupe.pan = offset / size;
     let image = placed(view, size, offset, pixels_per_point);

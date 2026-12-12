@@ -42,6 +42,35 @@ fn a_click_or_drag_in_the_navigator_places_the_loupe_over_that_detail() -> TestR
 }
 
 #[test]
+fn fit_and_fill_follow_a_replacement_with_a_different_aspect_ratio() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = photo_testkit::write_png8(dir.path(), "focus.png", 240, 120);
+    let studio = Studio::new();
+    crate::import(&mut studio.options.open_engine()?, vec![path.clone()]);
+    // The catalog still describes a landscape. The new pixels are portrait.
+    RgbImage::from_pixel(120, 240, Rgb([30, 200, 20])).save(&path)?;
+    let mut h = studio.app();
+    settle(&mut h)?;
+    crate::click_cell(&mut h, "focus.png", Modifiers::NONE)?;
+    h.press_key(Key::E, Modifiers::NONE)?;
+    settle(&mut h)?;
+    assert_eq!(h.app().zoom(), Zoom::Fit);
+    if h.can_render() {
+        let frame = h.render()?;
+        assert!(frame.get_pixel(780, 160).0[1] > 120, "top of a portrait");
+        assert!(frame.get_pixel(435, 440).0[1] < 100, "margin on the left");
+    }
+    h.click(Role::Button, "Fill")?;
+    settle(&mut h)?;
+    let visible = h.app().loupe_region().unwrap();
+    assert!(
+        visible.width() > 0.99 && visible.height() < 0.5,
+        "{visible:?}"
+    );
+    Ok(())
+}
+
+#[test]
 fn one_to_one_resolves_each_output_pixel_even_on_a_dense_display() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("detail.png");
