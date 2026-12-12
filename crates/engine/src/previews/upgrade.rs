@@ -73,6 +73,47 @@ fn seed(dir: &Path, original: &Path) -> (PhotoId, u64) {
 }
 
 #[test]
+fn a_drive_disconnecting_during_inspection_keeps_the_offline_preview() {
+    let dir = tempfile::tempdir().unwrap();
+    let original = write_dng(dir.path(), "camera.ArW", 192, 128);
+    let (photo, _) = seed(dir.path(), &original);
+    let mut engine = open(dir.path());
+    let rect = photo_core::geom::Rect::from_size(64.0, 48.0);
+    engine.loupe_detail(photo, rect);
+    assert!(engine.wait_idle(WAIT));
+    assert!(matches!(
+        engine.loupe_detail(photo, rect),
+        LoupeDetail::Ready(_)
+    ));
+
+    let away = dir.path().join("away");
+    fs::rename(&original, &away).unwrap();
+    engine.thumbnail(photo);
+    assert!(engine.wait_idle(WAIT));
+    for _ in 0..3 {
+        let shown = engine.thumbnail(photo);
+        assert_eq!(
+            shown
+                .ready()
+                .expect("keep the offline fallback")
+                .image()
+                .width,
+            24
+        );
+        assert!(engine.is_idle(), "a held loupe must not loop on the cache");
+    }
+
+    // A new tile from the reconnected original supersedes that fallback.
+    fs::rename(&away, &original).unwrap();
+    engine.clear_loupe();
+    engine.loupe_detail(photo, rect);
+    assert!(engine.wait_idle(WAIT));
+    assert!(matches!(engine.thumbnail(photo), PreviewState::Pending));
+    assert!(engine.wait_idle(WAIT));
+    assert_eq!(engine.thumbnail(photo).ready().unwrap().image().width, 192);
+}
+
+#[test]
 fn obsolete_raw_balance_is_rebuilt_online_and_stays_available_offline() {
     for load_offline in [false, true] {
         let dir = tempfile::tempdir().unwrap();

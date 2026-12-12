@@ -146,7 +146,13 @@ impl Engine {
             if let Some(watch) = self.previews.stamps.get(&(photo, size))
                 && watch.stamp != PreviewStamp::Source(stamp)
             {
-                if watch.stamp != PreviewStamp::OfflineOnly && watch.looked >= requested {
+                if watch.looked >= requested {
+                    // A detail requested before the drive went away cannot
+                    // prove the original is back. Keep the offline preview
+                    // until a later look or a newly requested tile succeeds.
+                    if watch.stamp == PreviewStamp::OfflineOnly {
+                        continue;
+                    }
                     self.invalidate_detail(photo);
                 }
                 self.discard_preview(photo, size);
