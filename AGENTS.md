@@ -58,7 +58,7 @@ The designated coordinator reads `../fleet/docs/skills/coordinator.md` before pl
 
 ## Session start
 
-Read `docs/architecture/ARCHITECTURE.md` before starting work (read its section map, then only the sections the work needs) and check recent history with `git log --first-parent`.
+Read `docs/learning/lessons.md` and `docs/architecture/decisions.md` before starting work, and check recent history with `git log --first-parent`.
 
 ## Agent harness (drive the app like a user)
 
@@ -67,7 +67,7 @@ Launch `./target/release/photo --harness` and drive it with `./target/release/ha
 ## Invariants & boundaries
 
 - TDD for behavior changes: tests first, testing the contract (app experience and mechanisms), not the code.
-- File size: keep files under 500 LOC (hard ceiling 1000); split god-objects by lifecycle/role.
+- File size: keep files under 500 LOC (hard ceiling 1000, enforced by `tests/repo_hygiene.rs`); split god-objects by lifecycle/role.
 - Recursive loop status: photo does not run `playtest:recursive` yet — the agent harness is loop step 1.
 - `src/repo.rs` is the single owner of repo-root discovery and of the harness sandbox override. Every repo-local store (`catalog/`, `edited/`) resolves through it, stays a visible directory directly under the repo root, and is added to the list in `repo::tests::repo_local_dir_names`. A private copy of discovery anywhere else escapes the sandbox by construction.
 - Rotation and crop are decided once and read by four legs — preview fit, actual-size zoom, status text, and the exported file. A new consumer reads the same rotated, pixel-snapped rectangle, not the pre-rotation size.
@@ -75,6 +75,6 @@ Launch `./target/release/photo --harness` and drive it with `./target/release/ha
 ## Conventions
 
 - Changelog `docs/changelog.md` + `Cargo.toml` version: user-visible changes only (external audience; migration focus). Bump `c` per non-breaking change, `b` (reset `c`) per breaking change, `a` only when the user says so; one bump per coherent shipped change.
-- Architecture: structural changes update `docs/architecture/ARCHITECTURE.md` and `docs/architecture/drift-log.md`; cross-cutting architectural choices and tried dead ends live in `docs/architecture/decisions.md` (edited or deleted in place when superseded, never append-only). Non-structural fixes touch none of these.
+- Architecture: cross-cutting architectural choices and tried dead ends live in `docs/architecture/decisions.md` (edited or deleted in place when superseded, never append-only). Non-structural fixes do not touch it.
 - Lessons: `docs/learning/lessons.md` per the fleet evidence-anchor rule; code lessons need a real test id; photo-processing lessons record the affected sample image or batch and the before-after pixel diff or quality metric.
-- Canonical doc surfaces are README, the architecture set, changelog, and `docs/guides/agent-harness.md`. There is deliberately no `docs/api-reference.md` — the Rust types are the API reference. README changes when user-visible features change.
+- Canonical doc surfaces are README, `docs/architecture/decisions.md`, changelog, and `docs/guides/agent-harness.md`. There is deliberately no `docs/api-reference.md` — the Rust types are the API reference. README changes when user-visible features change.

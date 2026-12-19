@@ -1,6 +1,6 @@
 # Key architectural decisions
 
-Append-only. A decision is never deleted; a newer one supersedes it and says so. Decisions made before the 2026-11-19 restart belong to the previous app and are in git history before commit `94bd2cf`.
+Live-edited per R24: edit or delete superseded entries in place (Git retains earlier decisions). Decisions made before the 2026-11-19 restart belong to the previous app and are in git history before commit `94bd2cf`.
 
 | # | Date | Decision | Why | Alternatives rejected |
 | --- | --- | --- | --- | --- |
