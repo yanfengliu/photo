@@ -8,14 +8,15 @@
 //! | TIFF | this crate's baseline writer | streamed | tag 34675 | IFD0 and sub-directories | tag 700 |
 //!
 //! `image`'s JPEG encoder reads its input through a pixel accessor one
-//! 8-row block row at a time, so the strips are rendered as it reaches them
-//! and only one strip is ever held. Its PNG encoder takes one buffer, so the
+//! 8-row block row at a time. For multi-strip JPEGs the caller can render
+//! one strip ahead of the encoder. Its PNG encoder takes one buffer, so the
 //! picture is assembled at the output depth before encoding. Its TIFF
 //! encoder also takes one buffer and can write the ICC profile but neither
 //! EXIF nor XMP, so TIFF is written here: uncompressed RGB strips after the
 //! directories, streamed as they are rendered.
 
 mod jpeg;
+mod overlap;
 mod png;
 mod tiff;
 
@@ -34,6 +35,25 @@ use crate::strips::StripSource;
 /// Writes the picture `pixels` produces to `out` as `format`. `path` names
 /// the file in error messages.
 pub(crate) fn write(
+    format: Format,
+    mut out: impl Write + Send,
+    path: &Path,
+    pixels: &mut impl StripSource,
+    icc: &[u8],
+    metadata: &Metadata,
+    cancel: &CancelToken,
+) -> Result<(), ExportError> {
+    if matches!(format, Format::Jpeg { .. })
+        && let Some(result) = overlap::run(pixels, cancel, |input| {
+            write_strips(format, &mut out, path, input, icc, metadata, cancel)
+        })
+    {
+        return result;
+    }
+    write_strips(format, out, path, pixels, icc, metadata, cancel)
+}
+
+fn write_strips(
     format: Format,
     out: impl Write,
     path: &Path,

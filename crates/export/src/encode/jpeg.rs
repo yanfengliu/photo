@@ -3,7 +3,7 @@
 //! The encoder reads pixels through [`GenericImageView`], visiting 8-row
 //! block rows top to bottom and each pixel once (its documented behaviour
 //! for `encode_image`). [`LazyStrips`] answers from the one strip it holds
-//! and renders the next when the encoder moves past it. EXIF and XMP go in
+//! and requests the next when the encoder moves past it. EXIF and XMP go in
 //! `APP1` segments right after the encoder's `JFIF` header, where readers
 //! look for them; the encoder writes the ICC profile itself.
 

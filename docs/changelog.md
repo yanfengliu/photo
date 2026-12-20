@@ -2,6 +2,10 @@
 
 One entry per version, newest first. Versions through 0.2.10 belong to the previous app and are in git history before commit `94bd2cf`.
 
+## 0.3.11 — 2026-12-20
+
+Large JPEG exports can now encode one strip while rendering the next. Noise reduction uses one fewer working buffer. Your JPEG quality setting, colour profile, metadata and saved edits stay the same.
+
 ## 0.3.10 — 2026-12-12
 
 Double-clicking a Develop slider resets it in one step. Undo restores the exact previous adjustment, including custom white balance. Resetting an unchanged slider keeps your history intact. Dragging back to the starting value restores the full-quality preview.

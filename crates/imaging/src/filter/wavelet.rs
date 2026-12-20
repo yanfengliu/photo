@@ -100,18 +100,28 @@ fn smooth(
     rows(scratch, stop, |y, row| {
         smooth_line(source.row(y), row, spacing)
     })?;
-    let last = source.height() as isize - 1;
-    let scratch = &*scratch;
     rows(out, stop, |y, row| {
-        let line = |k: isize| {
-            scratch.row((y as isize + (k - 2) * spacing as isize).clamp(0, last) as usize)
-        };
-        let (a, b, c, d, e) = (line(0), line(1), line(2), line(3), line(4));
-        let samples = row.iter_mut().zip(a).zip(b).zip(c).zip(d).zip(e);
-        for (((((value, &a), &b), &c), &d), &e) in samples {
-            *value = KERNEL[0] * a + KERNEL[1] * b + KERNEL[2] * c + KERNEL[3] * d + KERNEL[4] * e;
+        for (sample, coarse) in row.iter_mut().zip(vertical(scratch, y, spacing)) {
+            *sample = coarse;
         }
     })
+}
+
+/// The column pass as a row of samples, so denoising can consume each
+/// value immediately. Keep the same tap order for both callers.
+fn vertical(scratch: &Plane, y: usize, spacing: usize) -> impl Iterator<Item = f32> + '_ {
+    let last = scratch.height() as isize - 1;
+    let line =
+        |k: isize| scratch.row((y as isize + (k - 2) * spacing as isize).clamp(0, last) as usize);
+    line(0)
+        .iter()
+        .zip(line(1))
+        .zip(line(2))
+        .zip(line(3))
+        .zip(line(4))
+        .map(|((((&a, &b), &c), &d), &e)| {
+            KERNEL[0] * a + KERNEL[1] * b + KERNEL[2] * c + KERNEL[3] * d + KERNEL[4] * e
+        })
 }
 
 /// Shrink `value` toward zero by `threshold`: values within the threshold
@@ -249,7 +259,7 @@ pub fn try_wavelet_decompose(
     })
 }
 
-/// Decompose, soft-threshold and reconstruct in one go, in four planes of
+/// Decompose, soft-threshold and reconstruct in one go, in three planes of
 /// memory however many bands there are: band `n` is shrunk by
 /// `thresholds[n]`, and there are as many bands as thresholds (capped at
 /// [`MAX_WAVELET_LEVELS`]).
@@ -278,18 +288,31 @@ pub fn try_wavelet_denoise(
     }
     let (width, height) = (input.width(), input.height());
     let mut scratch = Plane::new(width, height);
-    let mut smoothed = Plane::new(width, height);
     let mut current = input.clone();
     let mut out = Plane::new(width, height);
     for (level, &threshold) in thresholds.iter().take(MAX_WAVELET_LEVELS).enumerate() {
-        smooth(&current, &mut scratch, &mut smoothed, 1 << level, &stop)?;
-        rows(&mut out, &stop, |y, row| {
-            let bands = row.iter_mut().zip(current.row(y)).zip(smoothed.row(y));
-            for ((value, &fine), &coarse) in bands {
-                *value += soft_threshold(fine - coarse, threshold);
-            }
+        let spacing = 1 << level;
+        rows(&mut scratch, &stop, |y, row| {
+            smooth_line(current.row(y), row, spacing)
         })?;
-        std::mem::swap(&mut current, &mut smoothed);
+        // The column pass only reads scratch. Consume the old sample
+        // and replace it with the next level in the same pass.
+        current
+            .as_mut_slice()
+            .par_chunks_mut(width.max(1))
+            .zip(out.as_mut_slice().par_chunks_mut(width.max(1)))
+            .enumerate()
+            .try_for_each(|(y, (row, sum))| {
+                if stop() {
+                    return None;
+                }
+                let samples = row.iter_mut().zip(sum).zip(vertical(&scratch, y, spacing));
+                for ((fine, value), coarse) in samples {
+                    *value += soft_threshold(*fine - coarse, threshold);
+                    *fine = coarse;
+                }
+                Some(())
+            })?;
     }
     rows(&mut out, &stop, |y, row| {
         for (value, &residual) in row.iter_mut().zip(current.row(y)) {

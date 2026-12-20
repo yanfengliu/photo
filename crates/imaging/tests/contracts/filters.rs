@@ -419,3 +419,29 @@ fn filters_accept_empty_and_tiny_planes() {
         assert!(out.as_slice().iter().all(|v| (v - 0.5).abs() < 1e-6));
     }
 }
+
+#[test]
+fn denoise_keeps_the_exact_fine_to_coarse_sum() {
+    // Use the separately materialised detail bands as the reference.
+    // Reconstructing in reverse order can change the final bits.
+    for (width, height) in [(1, 1), (2, 9), (17, 3), (137, 91), (513, 37)] {
+        let input = noise_plane(width, height, 42);
+        for levels in [0, 1, 4, 7, 13] {
+            let thresholds: Vec<_> = (0..levels).map(|i| 0.013 * (i % 4) as f32).collect();
+            let bands = wavelet_decompose(&input, levels);
+            let result = wavelet_denoise(&input, &thresholds);
+            for (i, &actual) in result.as_slice().iter().enumerate() {
+                let mut expected = 0.0;
+                for (band, &threshold) in bands.details().iter().zip(&thresholds) {
+                    expected += soft_threshold(band.as_slice()[i], threshold);
+                }
+                expected += bands.residual().as_slice()[i];
+                assert_eq!(
+                    actual.to_bits(),
+                    expected.to_bits(),
+                    "{width}x{height}, level {levels}, sample {i}"
+                );
+            }
+        }
+    }
+}

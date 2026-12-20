@@ -179,3 +179,75 @@ fn cancelling_between_strips_stops_the_encoder() {
         assert_eq!(pixels.asked.last(), Some(&(16, 8)), "{format:?}");
     }
 }
+
+#[test]
+fn jpeg_overlaps_strips_and_matches_one_strip_byte_for_byte() {
+    use std::io::Write;
+    use std::thread::{self, ThreadId};
+
+    #[derive(Default)]
+    struct RecordingWriter {
+        bytes: Vec<u8>,
+        thread: Option<ThreadId>,
+    }
+    impl Write for RecordingWriter {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.thread = Some(thread::current().id());
+            self.bytes.write(bytes)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let profile = icc::profile(RgbSpace::DisplayP3);
+    for quality in [1, 90, 100] {
+        let run = |rows| {
+            let mut pixels = Synthetic::new(267, 151);
+            pixels.strip_rows = rows;
+            let mut sink = RecordingWriter::default();
+            write(
+                Format::Jpeg { quality },
+                &mut sink,
+                Path::new("synthetic"),
+                &mut pixels,
+                &profile,
+                &Metadata::default(),
+                &CancelToken::new(),
+            )
+            .unwrap();
+            sink
+        };
+        let serial = run(152);
+        let streamed = run(24);
+        assert_eq!(serial.thread, Some(thread::current().id()));
+        assert_ne!(streamed.thread, serial.thread);
+        assert_eq!(streamed.bytes, serial.bytes, "quality {quality}");
+    }
+}
+
+#[test]
+fn jpeg_writer_error_stops_the_producer() {
+    struct Full;
+    impl std::io::Write for Full {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("disk full"))
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut pixels = Synthetic::new(1024, 1024);
+    let error = write(
+        Format::Jpeg { quality: 100 },
+        Full,
+        Path::new("synthetic"),
+        &mut pixels,
+        &icc::profile(RgbSpace::Srgb),
+        &Metadata::default(),
+        &CancelToken::new(),
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("disk full"));
+    assert!(pixels.asked.len() < 128, "stopped before the last strip");
+}
