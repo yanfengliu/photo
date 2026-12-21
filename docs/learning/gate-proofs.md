@@ -15,3 +15,7 @@ The proofs for the previous code base are at `git show 94bd2cf:docs/learning/gat
 **Green:** run 44746078151 on `main` at `11334af` (2026-11-20), Format passing on both systems, and every `main` run since.
 
 **Story:** `git show 632d053:docs/learning/lessons-evidence.md`.
+
+## Windows launch
+
+On Windows, `cargo test --release -p photo --test windows_launch` runs `only_debug_builds_of_photo_request_a_console` against the executable that Cargo built. On `72a6d3c` it read subsystem 3 (console) where it expected 2 (graphical). The same test passed on 0.3.12. The debug build and the separate `harnessctl` executable both retained subsystem 3.

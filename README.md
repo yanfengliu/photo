@@ -4,11 +4,11 @@ A catalog-based, non-destructive photo organiser and raw developer for macOS and
 
 Photo is an independent project. It is not affiliated with Adobe, uses none of Adobe's code, artwork or names, and does not aim for pixel-identical output: slider names, ranges and `crs:` XMP values follow shared conventions, while the rendering math is its own and is documented with its real sources.
 
-> Photo 0.3.11 is under development. You can open a single RAW, adjust a photo or a selection, and export a finished file. The RAW workflow has been exercised with synthetic DNGs and [public Sony A7R V samples](https://raw.pixls.us/). See the [changelog](docs/changelog.md) for compatibility notes.
+> Photo 0.3.12 is under development. You can open a single RAW, adjust a photo or a selection, and export a finished file. The RAW workflow has been exercised with synthetic DNGs and [public Sony A7R V samples](https://raw.pixls.us/). See the [changelog](docs/changelog.md) for compatibility notes.
 
 ## Feature overview
 
-| Area | State at 0.3.11 |
+| Area | State at 0.3.12 |
 | --- | --- |
 | Library module: import, grid, 1:1 loupe, Auto Advance, compare, survey, filter bar, catalog, folders, collections and smart collections, keywords, metadata, Quick Develop, undo | Working |
 | Develop module: Basic, Tone Curve, Color Mixer, Color Grading, Detail, Lens Corrections, Transform, Effects and Calibration panels; crop and straighten, healing, linear, radial and brush masks; before and after, clipping, history, snapshots, presets, copy and paste | Working |
@@ -57,6 +57,8 @@ cargo run --release -- path/to/photo.dng # launch with that photo imported and o
 cargo build                              # debug build; dependencies and the pixel-math crates are optimized even in debug
 cargo build --release                    # optimized build with thin LTO
 ```
+
+On Windows, double-click `target\release\photo.exe` to open Photo without a terminal. The debug build keeps its console for diagnostics.
 
 No photos at hand? `cargo run -p photo-testkit --example write_fixtures` writes a small folder of synthetic ones (JPEG, a RAW DNG, PNG, 16-bit TIFF) under the system temporary directory and prints where.
 

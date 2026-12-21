@@ -1,6 +1,8 @@
 //! The `photo` binary: read the command line, decide where the data lives,
 //! then open the app on it, in a window or behind the agent harness.
 
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 
