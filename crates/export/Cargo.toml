@@ -14,6 +14,7 @@ photo-decode = { workspace = true }
 photo-develop = { workspace = true }
 photo-imaging = { workspace = true }
 image = { workspace = true }
+libjpeg-turbo-rs = { workspace = true }
 log = { workspace = true }
 rayon = { workspace = true }
 same-file = { workspace = true }

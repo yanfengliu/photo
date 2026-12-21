@@ -3,7 +3,7 @@
 //!
 //! | Format | Encoder | Strips | ICC | EXIF | XMP |
 //! | --- | --- | --- | --- | --- | --- |
-//! | JPEG | `image`'s baseline encoder, fed block row by block row | streamed | `APP2` (encoder) | `APP1` (inserted) | `APP1` (inserted) |
+//! | JPEG | Progressive when smaller, after `image` encodes the strips | streamed into a compressed buffer | `APP2` (encoder) | `APP1` (inserted) | `APP1` (inserted) |
 //! | PNG | `image`'s encoder, given the whole picture | assembled | `iCCP` (encoder) | `eXIf` (encoder) | `iTXt` (inserted) |
 //! | TIFF | this crate's baseline writer | streamed | tag 34675 | IFD0 and sub-directories | tag 700 |
 //!
@@ -69,7 +69,7 @@ fn write_strips(
         failure: failure.clone(),
     };
     let result = match format {
-        Format::Jpeg { quality } => jpeg::write(guarded, pixels, quality, icc, metadata, &failure),
+        Format::Jpeg { quality } => jpeg::write(guarded, pixels, quality, icc, metadata),
         Format::Png { depth } => png::write(guarded, pixels, depth, icc, metadata),
         Format::Tiff { depth } => tiff::write(guarded, pixels, depth, icc, metadata),
     };

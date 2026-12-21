@@ -2,6 +2,10 @@
 
 One entry per version, newest first. Versions through 0.2.10 belong to the previous app and are in git history before commit `94bd2cf`.
 
+## 0.3.13 — 2026-12-20
+
+JPEG exports now use progressive encoding when it saves space. Your quality setting, resolution, colour profile, metadata choices and existing presets stay the same. The extra step takes time and uses more memory. Very large images keep the original streaming encoder.
+
 ## 0.3.12 — 2026-12-20
 
 Opening the Windows release of Photo now brings up just the editor, without an extra terminal window.

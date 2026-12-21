@@ -24,8 +24,9 @@ use crate::watermark::WatermarkLayer;
 /// Rendered pixels per strip, about two megapixels: enough rows that the
 /// padding the spatial stages need is a small overhead, few enough that the
 /// pipeline's working buffers for a strip stay near 150 MB (measured: a
-/// 24 MP JPEG export peaks 140 MB above the source it renders, at the same
-/// speed as four-megapixel strips that peak 270 MB above it).
+/// 24 MP baseline JPEG export peaked 140 MB above the source at the same
+/// speed as four-megapixel strips that peaked 270 MB above it). Progressive
+/// optimization runs separately after the last strip.
 const STRIP_PIXELS: u32 = 1 << 21;
 
 /// Rows of a strip are a multiple of this, so a JPEG encoder's 8-row block

@@ -150,7 +150,7 @@ pub enum ExtensionCase {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Format {
-    /// Baseline JPEG, 8 bits, no chroma subsampling. `quality` runs from 0
+    /// JPEG, 8 bits, no chroma subsampling. `quality` runs from 0
     /// to 100; 0 and 1 both give the encoder's lowest quality and values
     /// above 100 are read as 100.
     Jpeg {

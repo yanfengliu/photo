@@ -27,8 +27,10 @@
 //! render, and in practice bit for bit or one 16-bit level apart at a
 //! strip's edge), output sharpening and the
 //! watermark are applied per strip, and the strips go to the encoder as
-//! they are made. JPEG encoding can overlap rendering the next strip,
-//! TIFF holds one strip, and PNG, whose
+//! they are made. JPEG encoding can overlap rendering the next strip.
+//! Within the block budget, the optimizer holds the compressed JPEG and
+//! its quantized coefficients to produce progressive scans. Larger images
+//! stream straight to disk. TIFF holds one strip, and PNG, whose
 //! encoder takes the whole picture, holds the picture once at its output
 //! depth (and the `image` encoder copies a 16-bit picture once more to put
 //! its bytes in PNG order).

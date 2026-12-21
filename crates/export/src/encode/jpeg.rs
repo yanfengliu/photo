@@ -1,4 +1,4 @@
-//! JPEG through `image`'s baseline encoder, fed strip by strip.
+//! Encode once in strips, then optimize the JPEG without changing its pixels.
 //!
 //! The encoder reads pixels through [`GenericImageView`], visiting 8-row
 //! block rows top to bottom and each pixel once (its documented behaviour
@@ -12,8 +12,9 @@ use std::io::{self, Write};
 
 use image::codecs::jpeg::JpegEncoder;
 use image::{GenericImageView, ImageEncoder, Rgb};
+use libjpeg_turbo_rs::{MarkerCopyMode, TransformOptions, transform_jpeg_with_options};
 
-use super::{Encoding, Failure, to_eight_bits};
+use super::{Encoding, Failure, Guarded, to_eight_bits};
 use crate::item::ExportError;
 use crate::metadata::Metadata;
 use crate::strips::StripSource;
@@ -23,7 +24,67 @@ const SEGMENT_PAYLOAD: usize = 65_533;
 const EXIF_SIGNATURE: &[u8] = b"Exif\0\0";
 const XMP_SIGNATURE: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 
+// The transform needs all quantized blocks at once. Bound the three
+// 16-bit 4:4:4 coefficient planes to 768 MiB, including partial edge blocks.
+// Larger jobs retain the original streaming encoder.
+const MAX_BLOCKS: u64 = 2 * 1024 * 1024;
+const SOI: &[u8] = &[0xff, 0xd8];
+
 pub(super) fn write(
+    mut out: Guarded<'_, impl Write>,
+    pixels: &mut impl StripSource,
+    quality: u8,
+    icc: &[u8],
+    metadata: &Metadata,
+) -> Result<(), Encoding> {
+    let (width, height) = pixels.size();
+    let blocks = u64::from(width.div_ceil(8)) * u64::from(height.div_ceil(8));
+    let failure = out.failure.clone();
+    if blocks > MAX_BLOCKS {
+        return baseline(out, pixels, quality, icc, metadata, &failure);
+    }
+
+    // Both encodings start here. Surface a refused write before rendering
+    // the whole photo, even while staging the compressed data in memory.
+    out.write_all(SOI)?;
+    let mut original = Vec::new();
+    let staged = Guarded {
+        inner: &mut original,
+        cancel: out.cancel,
+        failure: failure.clone(),
+    };
+    baseline(staged, pixels, quality, icc, metadata, &failure)?;
+    crate::proceed(out.cancel)?;
+    let chosen = smaller_jpeg(original);
+    let body = chosen
+        .strip_prefix(SOI)
+        .ok_or_else(|| io::Error::other("the encoder did not start a JPEG stream"))?;
+    for chunk in body.chunks(64 * 1024) {
+        out.write_all(chunk)?;
+    }
+    out.flush()?;
+    Ok(())
+}
+
+/// Rearrange the already quantized coefficients into progressive scans.
+/// No RGB round trip, new quantization, or change to the sampling factors.
+fn smaller_jpeg(original: Vec<u8>) -> Vec<u8> {
+    let options = TransformOptions {
+        progressive: true,
+        copy_markers: MarkerCopyMode::All,
+        ..Default::default()
+    };
+    match transform_jpeg_with_options(&original, &options) {
+        Ok(candidate) if candidate.len() < original.len() => candidate,
+        Ok(_) => original,
+        Err(error) => {
+            log::warn!("Keeping the baseline JPEG because optimization failed: {error}");
+            original
+        }
+    }
+}
+
+fn baseline(
     out: impl Write,
     pixels: &mut impl StripSource,
     quality: u8,
@@ -233,6 +294,21 @@ mod tests {
         let stream: &[u8] = &[0xff, 0xd8, 0xff, 0xdb, 0x00, 0x43, 0x01];
         let expected: Vec<u8> = [&stream[..2], b"SEG", &stream[2..]].concat();
         assert_eq!(through(&[stream], b"SEG"), expected);
+    }
+
+    #[test]
+    fn a_larger_progressive_file_never_replaces_the_original() {
+        use libjpeg_turbo_rs::{PixelFormat, Subsampling, compress_optimized};
+
+        // On a single pixel the extra scan headers exceed any savings.
+        let small =
+            compress_optimized(&[1, 2, 3], 1, 1, PixelFormat::Rgb, 90, Subsampling::S444).unwrap();
+        let options = TransformOptions {
+            progressive: true,
+            ..Default::default()
+        };
+        assert!(transform_jpeg_with_options(&small, &options).unwrap().len() > small.len());
+        assert_eq!(smaller_jpeg(small.clone()), small);
     }
 
     #[test]

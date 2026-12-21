@@ -180,6 +180,39 @@ fn cancelling_between_strips_stops_the_encoder() {
     }
 }
 
+/// The original encoder at the very same quality is the reference. Decode
+/// through image's independent JPEG reader, including the partial edge blocks.
+#[test]
+fn progressive_jpeg_saves_bytes_without_changing_any_pixel() {
+    use image::codecs::jpeg::JpegEncoder;
+    use image::{ImageEncoder, RgbImage};
+
+    let mut pixels = Synthetic::new(517, 269);
+    let input = RgbImage::from_fn(517, 269, |x, y| {
+        image::Rgb(pixels.pixel(x, y).map(to_eight_bits))
+    });
+    for quality in [0, 1, 65, 90, 100] {
+        let mut baseline = Vec::new();
+        let mut encoder = JpegEncoder::new_with_quality(&mut baseline, quality.max(1));
+        encoder
+            .set_icc_profile(icc::profile(RgbSpace::Srgb))
+            .unwrap();
+        encoder.encode_image(&input).unwrap();
+
+        let output = encode(Format::Jpeg { quality }, &mut pixels, &CancelToken::new()).unwrap();
+        assert!(output.len() <= baseline.len(), "quality {quality}");
+        if quality == 90 {
+            let header = libjpeg_turbo_rs::probe(&output).unwrap();
+            assert!(header.progressive && !header.arithmetic, "expected SOF2");
+            assert_eq!(header.subsampling, libjpeg_turbo_rs::Subsampling::S444);
+            assert!(header.has_icc);
+            assert!(output.len() < baseline.len());
+        }
+        let decode = |bytes: &[u8]| image::load_from_memory(bytes).unwrap().into_rgb8();
+        assert!(decode(&output) == decode(&baseline), "quality {quality}");
+    }
+}
+
 #[test]
 fn jpeg_overlaps_strips_and_matches_one_strip_byte_for_byte() {
     use std::io::Write;
@@ -224,6 +257,24 @@ fn jpeg_overlaps_strips_and_matches_one_strip_byte_for_byte() {
         assert_ne!(streamed.thread, serial.thread);
         assert_eq!(streamed.bytes, serial.bytes, "quality {quality}");
     }
+}
+
+#[test]
+fn jpeg_fails_if_the_destination_refuses_the_finished_scans() {
+    // The initial start marker fits. The rest of the write must still
+    // report the underlying error after the optimization pass.
+    let mut bytes = [0u8; 2];
+    let result = write(
+        Format::Jpeg { quality: 90 },
+        bytes.as_mut_slice(),
+        Path::new("synthetic"),
+        &mut Synthetic::new(91, 113),
+        &icc::profile(RgbSpace::Srgb),
+        &Metadata::default(),
+        &CancelToken::new(),
+    );
+    assert!(matches!(result, Err(ExportError::Io { .. })));
+    assert_eq!(bytes, [0xff, 0xd8]);
 }
 
 #[test]
