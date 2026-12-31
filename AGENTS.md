@@ -50,3 +50,7 @@ Launch `./target/release/photo --harness` and drive it with `./target/release/ha
 - Architecture: cross-cutting architectural choices and tried dead ends live in `docs/architecture/decisions.md` (edited or deleted in place when superseded, never append-only). Non-structural fixes do not touch it.
 - Lessons: `docs/learning/lessons.md` per the fleet evidence-anchor rule; code lessons need a real test id; photo-processing lessons record the affected sample image or batch and the before-after pixel diff or quality metric.
 - Canonical doc surfaces are README, `docs/architecture/decisions.md`, changelog, and `docs/guides/agent-harness.md`. There is deliberately no `docs/api-reference.md` — the Rust types are the API reference. README changes when user-visible features change.
+
+## Run cleanup
+
+Reuse the Cargo target during a task. For isolated builds, set `CARGO_TARGET_DIR` to a dedicated ignored directory and remove it on exit. After the last build or test, clear your unused debug and incremental output once idle. In `tmp/harness-runs/`, remove disposable pixel dumps and test copies after inspection. Preserve the release app, original photos, test data, catalogs, sidecars, local edits, exports and required evidence.
